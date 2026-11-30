@@ -8,5 +8,6 @@ A basketball-themed study app for CMPT 201 (Systems Programming). Lessons follow
 - **Daily drills**: quick side tasks that each earn a 5-card pack; harder drills earn better packs.
 - **Cards**: collect NBA players in 8 tiers, build a team, and see which players are still locked.
 - **Review**: questions you miss are remembered and re-asked.
+- **Visualize 3D**: a sandbox where you build a program one call at a time and watch it run in 3D (drag to rotate, scroll or pinch to zoom). Five scenes: sockets and network (TCP handshake, accept queue, blocking, thread per client), threads and mutex (lost updates, deadlock, static checks, 300-schedule trials), file I/O (fd table, shared offsets, dirty bytes, holes), IPC (pipes and EOF, shared memory, semaphores) and security (hash, signature, encryption, tampering, replay). Each has presets, error hints and a copyable C skeleton. Uses three.js from a CDN.
 
-Static HTML, CSS and JavaScript; no build step. Open `index.html` or serve the folder.
+Static HTML, CSS and JavaScript; no build step (the 3D tab loads three.js from cdnjs, so it needs internet). Open `index.html` or serve the folder.

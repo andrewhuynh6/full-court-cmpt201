@@ -30,9 +30,10 @@ const Lab = (function () {
       this.renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       el.appendChild(this.renderer.domElement);
-      this.scene.add(new T.AmbientLight(0xffffff, 0.8));
-      const d = new T.DirectionalLight(0xffffff, 0.65);
-      d.position.set(6, 14, 9);
+      this.scene.add(new T.AmbientLight(0xffffff, 0.5));
+      this.scene.add(new T.HemisphereLight(0xffffff, 0x8a7f72, 0.55));
+      const d = new T.DirectionalLight(0xffffff, 0.8);
+      d.position.set(7, 16, 10);
       this.scene.add(d);
       this.root = new T.Group();
       this.scene.add(this.root);
@@ -47,11 +48,16 @@ const Lab = (function () {
     }
     isDark() { return document.documentElement.getAttribute('data-theme') === 'dark'; }
     makeGrid() {
-      if (this.grid) { this.scene.remove(this.grid); this.grid.geometry.dispose(); }
-      const dark = this.isDark();
-      this.grid = new THREE.GridHelper(40, 40, dark ? 0x55555c : 0xb9a99a, dark ? 0x333338 : 0xe3d9cf);
-      this.grid.position.y = -0.01;
-      this.scene.add(this.grid);
+      const T = THREE, dark = this.isDark();
+      if (this.floor) { [this.floor, this.grid].forEach(o => { this.scene.remove(o); o.geometry.dispose(); if (o.material.map) o.material.map.dispose(); o.material.dispose(); }); }
+      const cv = document.createElement('canvas'); cv.width = cv.height = 256; const g = cv.getContext('2d');
+      const gr = g.createRadialGradient(128, 128, 8, 128, 128, 128);
+      if (dark) { gr.addColorStop(0, '#3a3a41'); gr.addColorStop(1, '#1f1f23'); } else { gr.addColorStop(0, '#fffaf2'); gr.addColorStop(1, '#eadfce'); }
+      g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+      this.floor = new T.Mesh(new T.CircleGeometry(30, 72), new T.MeshBasicMaterial({ map: new T.CanvasTexture(cv) }));
+      this.floor.rotation.x = -Math.PI / 2; this.floor.position.y = -0.02; this.scene.add(this.floor);
+      this.grid = new T.GridHelper(48, 48, dark ? 0x4a4a52 : 0xd6c9b6, dark ? 0x303036 : 0xe8decf);
+      this.grid.material.transparent = true; this.grid.material.opacity = 0.5; this.grid.position.y = -0.01; this.scene.add(this.grid);
       this.theme = dark ? 'd' : 'l';
     }
     view(th, ph, r, tx = 0, ty = 0, tz = 0) { Object.assign(this.orbit, { th, ph, r, tx, ty, tz }); this.base = { th, ph, r, tx, ty, tz }; }
@@ -111,33 +117,197 @@ const Lab = (function () {
       l.userData.stop = () => { const i = this.frames.indexOf(upd); if (i >= 0) this.frames.splice(i, 1); };
       return this.add(l);
     }
-    // A packet (ball + small label) that flies along points at constant speed
-    fly(pts, color, text, cb, speed = 11) {
+    // A packet (envelope + small label) that flies along points at constant speed
+    fly(pts, color, text, cb, speed = 15) {
       const T = THREE, P = pts.map(p => new T.Vector3(p.x, p.y, p.z));
-      const b = this.ball(0.34, color, P[0].x, P[0].y, P[0].z);
-      b.material.emissive = new T.Color(color); b.material.emissiveIntensity = 0.45;
-      const lb = text ? this.label(text, { scale: 0.42 }) : null;
-      let seg = 0, dist = 0;
+      const b = this.envelope(color); b.position.copy(P[0]); this.root.add(b);
+      const lb = text ? this.label(text, { scale: 0.46 }) : null;
+      let seg = 0, dist = 0, tot = 0;
       const lens = []; for (let i = 0; i < P.length - 1; i++) lens.push(P[i].distanceTo(P[i + 1]));
       this.fx.push(dt => {
-        dist += speed * dt;
+        dist += speed * dt; tot += speed * dt;
         while (seg < lens.length && dist >= lens[seg]) { dist -= lens[seg]; seg++; }
         if (seg >= lens.length) { this.remove(b); if (lb) this.remove(lb); if (cb) cb(); return true; }
-        b.position.lerpVectors(P[seg], P[seg + 1], dist / lens[seg]);
-        if (lb) lb.position.set(b.position.x, b.position.y + 0.9, b.position.z);
+        const A = P[seg], B = P[seg + 1];
+        b.position.lerpVectors(A, B, dist / lens[seg]); b.position.y += Math.sin(tot * 1.6) * 0.1;
+        b.rotation.y = Math.atan2(B.x - A.x, B.z - A.z) + Math.PI / 2 * 0; b.rotation.z = Math.sin(tot * 1.3) * 0.18;
+        if (lb) lb.position.set(b.position.x, b.position.y + 1.0, b.position.z);
         return false;
       });
       return b;
     }
     // A short-lived beam between two points
     beam(a, b, color, ms = 500) {
-      const l = this.line(() => a, () => b, color, 1);
+      const l = this.rod(() => a, () => b, color, 0.07, 1);
+      l.material.transparent = true; l.material.emissive = new THREE.Color(color); l.material.emissiveIntensity = 0.8;
       let t = 0;
       this.fx.push(dt => { t += dt * 1000; l.material.opacity = Math.max(0, 1 - t / ms); if (t >= ms) { l.userData.stop(); this.remove(l); return true; } return false; });
     }
     pulse(o, k = 1.35, ms = 380) {
       let t = 0;
       this.fx.push(dt => { t += dt * 1000; const u = Math.min(1, t / ms); const s = 1 + (k - 1) * Math.sin(Math.PI * u); o.scale.setScalar(s); if (u >= 1) { o.scale.setScalar(1); return true; } return false; });
+    }
+    // ── richer models (all built with origin at ground level) ─────────
+    rgeo(w, h, d, r) {
+      const T = THREE; r = Math.max(0.01, Math.min(r, w / 2 - 0.005, h / 2 - 0.005, d / 2 - 0.005));
+      const a = w / 2 - r, b = h / 2 - r, s = new T.Shape();
+      s.moveTo(-a, -b); s.lineTo(a, -b); s.lineTo(a, b); s.lineTo(-a, b); s.lineTo(-a, -b);
+      const g = new T.ExtrudeGeometry(s, { depth: Math.max(0.002, d - 2 * r), bevelEnabled: true, bevelThickness: r, bevelSize: r, bevelSegments: 3, curveSegments: 1 });
+      g.center(); return g;
+    }
+    rbox(w, h, d, color, x = 0, y = 0, z = 0, r = 0.12, parent) {
+      const m = new THREE.Mesh(this.rgeo(w, h, d, r), this.mat(color)); m.position.set(x, y, z);
+      (parent || this.root).add(m); return m;
+    }
+    grp(x = 0, y = 0, z = 0) { const g = new THREE.Group(); g.position.set(x, y, z); this.root.add(g); return g; }
+    part(g, geo, color, x = 0, y = 0, z = 0, o) { const m = new THREE.Mesh(geo, this.mat(color, o)); m.position.set(x, y, z); g.add(m); return m; }
+    glow(color, k = 1) { return new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: k, roughness: 0.4 }); }
+    blob(g, r) {
+      if (!this._blobTex) {
+        const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d');
+        const gr = c.createRadialGradient(32, 32, 2, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,.34)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+        c.fillStyle = gr; c.fillRect(0, 0, 64, 64); this._blobTex = new THREE.CanvasTexture(cv);
+      }
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2), new THREE.MeshBasicMaterial({ map: this._blobTex, transparent: true, depthWrite: false }));
+      m.rotation.x = -Math.PI / 2; m.position.y = 0.03; g.add(m); return m;
+    }
+    blink(list, speed = 300) { this.frames.push((dt, now) => list.forEach((l, i) => { l.material.emissiveIntensity = 0.25 + 0.9 * Math.abs(Math.sin(now / speed + i * 1.7)); })); }
+    server() {
+      const g = this.grp(), leds = [];
+      this.rbox(2.6, 4, 2.2, 0x2f3b4e, 0, 2, 0, 0.2, g);
+      for (let i = 0; i < 5; i++) {
+        this.rbox(2.2, 0.36, 0.12, 0x4a5a74, 0, 0.9 + i * 0.66, 1.1, 0.05, g);
+        const l = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), this.glow(i % 3 === 2 ? 0xfacc15 : 0x22c55e)); l.position.set(0.88, 0.9 + i * 0.66, 1.18); g.add(l); leds.push(l);
+      }
+      this.rbox(2.3, 0.14, 1.9, 0x3a475b, 0, 4.05, 0, 0.05, g);
+      this.blink(leds); this.blob(g, 2.6); return g;
+    }
+    laptop() {
+      const g = this.grp();
+      this.rbox(2.7, 0.16, 1.9, 0x9aa3b2, 0, 0.1, 0.2, 0.06, g);
+      this.rbox(2.2, 0.03, 1.1, 0x1f2937, 0, 0.2, 0.35, 0.02, g);
+      const hinge = new THREE.Group(); hinge.position.set(0, 0.18, -0.7); hinge.rotation.x = -0.18; g.add(hinge);
+      this.rbox(2.7, 1.75, 0.12, 0x1f2937, 0, 0.9, 0, 0.06, hinge);
+      const scr = new THREE.Mesh(new THREE.PlaneGeometry(2.38, 1.42), this.glow(0x2563eb, 0.7)); scr.position.set(0, 0.9, 0.07); hinge.add(scr);
+      g.userData.screen = scr; this.blob(g, 2.4); return g;
+    }
+    router() {
+      const g = this.grp(), leds = [];
+      this.rbox(3.2, 0.5, 1.9, 0x334155, 0, 0.25, 0, 0.14, g);
+      for (let i = 0; i < 4; i++) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), this.glow(i % 2 ? 0x22c55e : 0x38bdf8)); l.position.set(-0.9 + i * 0.6, 0.52, 0.55); g.add(l); leds.push(l); }
+      [-1, 1].forEach(s => { const a = this.part(g, new THREE.CylinderGeometry(0.05, 0.06, 1.7, 8), 0x475569, s * 1.2, 1.3, -0.5); a.rotation.z = -s * 0.22; this.part(g, new THREE.SphereGeometry(0.11, 10, 8), 0x94a3b8, s * 1.2 - s * 0.19, 2.15, -0.5); });
+      this.blink(leds, 220); this.blob(g, 2.8); return g;
+    }
+    jack() {
+      const g = this.grp();
+      this.rbox(1.1, 0.5, 1.1, 0x1f2937, 0, 0.25, 0, 0.16, g);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.09, 10, 28), this.glow(0x94a3b8, 0.6)); ring.rotation.x = Math.PI / 2; ring.position.y = 0.52; g.add(ring);
+      this.part(g, new THREE.CylinderGeometry(0.26, 0.26, 0.06, 20), 0x0b0f17, 0, 0.5, 0);
+      [-0.1, 0.1].forEach(x => this.part(g, new THREE.BoxGeometry(0.06, 0.12, 0.14), 0xfbbf24, x, 0.56, 0));
+      g.userData.ring = ring; this.blob(g, 1); return g;
+    }
+    setJack(g, color) { g.userData.ring.material.color.set(color); g.userData.ring.material.emissive.set(color); }
+    envelope(color) {
+      const g = new THREE.Group(), T = THREE;
+      const body = new T.Mesh(this.rgeo(0.95, 0.1, 0.64, 0.04), this.mat(0xf8fafc)); g.add(body);
+      const sh = new T.Shape(); sh.moveTo(-0.46, 0); sh.lineTo(0.46, 0); sh.lineTo(0, -0.3); sh.lineTo(-0.46, 0);
+      const flap = new T.Mesh(new T.ShapeGeometry(sh), this.glow(color, 0.5)); flap.rotation.x = -Math.PI / 2; flap.position.set(0, 0.07, -0.3); g.add(flap);
+      const seal = new T.Mesh(new T.CylinderGeometry(0.09, 0.09, 0.04, 14), this.glow(color, 0.9)); seal.position.set(0, 0.08, 0.0); g.add(seal);
+      return g;
+    }
+    worker(color) {
+      const g = this.grp(), inner = new THREE.Group(); g.add(inner);
+      const body = this.part(inner, new THREE.CylinderGeometry(0.34, 0.46, 0.95, 18), color, 0, 0.62, 0);
+      this.part(inner, new THREE.SphereGeometry(0.46, 18, 12), color, 0, 0.2, 0, { roughness: 0.6 }).scale.y = 0.55;
+      this.part(inner, new THREE.SphereGeometry(0.36, 18, 14), 0xffe0c2, 0, 1.38, 0);
+      const hat = this.part(inner, new THREE.SphereGeometry(0.4, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), 0xfacc15, 0, 1.46, 0);
+      this.part(inner, new THREE.CylinderGeometry(0.46, 0.46, 0.05, 20), 0xfacc15, 0, 1.46, 0.04);
+      [-0.13, 0.13].forEach(x => this.part(inner, new THREE.SphereGeometry(0.045, 8, 6), 0x1f2937, x, 1.4, 0.33));
+      [-1, 1].forEach(s => { const a = this.part(inner, new THREE.CylinderGeometry(0.09, 0.09, 0.7, 8), color, s * 0.48, 0.78, 0.05); a.rotation.z = s * 0.35; });
+      g.userData = { inner, body, hat, mode: 'idle' };
+      this.frames.push((dt, now) => {
+        const m = g.userData.mode;
+        inner.position.y = m === 'busy' ? Math.abs(Math.sin(now / 130)) * 0.2 : 0;
+        inner.rotation.z = m === 'wait' ? Math.sin(now / 260) * 0.09 : 0;
+        inner.rotation.y = m === 'busy' ? Math.sin(now / 200) * 0.25 : 0;
+      });
+      this.blob(g, 0.9); return g;
+    }
+    setWorker(g, color, mode, hat) {
+      g.userData.body.material.color.set(color); g.userData.mode = mode;
+      g.userData.inner.children.forEach(c => { if (c.geometry && c.geometry.type === 'SphereGeometry' && c.scale.y < 1) c.material.color.set(color); if (c.geometry && c.geometry.type === 'CylinderGeometry' && c.geometry.parameters.height === 0.7) c.material.color.set(color); });
+      if (hat) g.userData.hat.material.color.set(hat);
+    }
+    padlock() {
+      const g = this.grp();
+      this.rbox(1.5, 0.35, 1.5, 0x475569, 0, 0.17, 0, 0.12, g);
+      const body = this.rbox(1.1, 0.9, 0.6, 0x22c55e, 0, 0.9, 0, 0.18, g);
+      this.part(g, new THREE.CylinderGeometry(0.07, 0.07, 0.32, 8), 0x0f172a, 0, 0.88, 0.31).rotation.x = Math.PI / 2;
+      const sh = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.08, 10, 24, Math.PI), this.mat(0xcbd5e1, { metalness: 0.6 })); sh.position.set(0, 1.35, 0); g.add(sh);
+      g.userData = { body, sh, locked: false };
+      g.userData.setLocked = L => { g.userData.locked = L; body.material.color.set(L ? 0xdc2626 : 0x22c55e); sh.position.y = L ? 1.35 : 1.7; sh.rotation.y = L ? 0 : 0.9; };
+      this.blob(g, 1.5); return g;
+    }
+    chip() {
+      const g = this.grp();
+      this.rbox(3.2, 0.3, 3.2, 0x1e3a4a, 0, 0.15, 0, 0.12, g);
+      for (let i = 0; i < 8; i++) { const o = -1.4 + i * 0.4; [[o, 1.62, 0.3, 0.14], [o, -1.62, 0.3, 0.14]].forEach(([x, z]) => this.part(g, new THREE.BoxGeometry(0.16, 0.08, 0.3), 0xd4a017, x, 0.12, z)); [[1.62, o], [-1.62, o]].forEach(([x, z]) => this.part(g, new THREE.BoxGeometry(0.3, 0.08, 0.16), 0xd4a017, x, 0.12, z)); }
+      const die = this.rbox(1.7, 0.18, 1.7, 0x94a3b8, 0, 0.38, 0, 0.08, g); die.material = this.glow(0x475569, 0.1);
+      g.userData.die = die; g.userData.setActive = on => { die.material.emissive.set(on ? 0x22d3ee : 0x475569); die.material.color.set(on ? 0x22d3ee : 0x475569); die.material.emissiveIntensity = on ? 0.9 : 0.1; };
+      this.blob(g, 2.4); return g;
+    }
+    arrow(color) {
+      const g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
+      this.part(inner, new THREE.ConeGeometry(0.3, 0.55, 16), color, 0, 0.28, 0).rotation.x = Math.PI;
+      this.part(inner, new THREE.CylinderGeometry(0.1, 0.1, 0.7, 10), color, 0, 0.9, 0);
+      this.root.add(g);
+      this.frames.push((dt, now) => { inner.position.y = Math.sin(now / 250) * 0.12; });
+      return g;
+    }
+    disk() {
+      const g = this.grp();
+      this.rbox(4.2, 0.7, 4.2, 0x334155, 0, 0.35, 0, 0.2, g);
+      const pl = this.part(g, new THREE.CylinderGeometry(1.5, 1.5, 0.14, 40), 0xcbd5e1, 0, 0.78, 0, { metalness: 0.5, roughness: 0.3 });
+      this.part(g, new THREE.CylinderGeometry(0.4, 0.4, 0.18, 24), 0x64748b, 0, 0.8, 0);
+      [0.55, 0.95, 1.3].forEach(r => { const t = this.part(g, new THREE.TorusGeometry(r, 0.012, 6, 40), 0x94a3b8, 0, 0.86, 0); t.rotation.x = Math.PI / 2; });
+      const arm = this.part(g, new THREE.BoxGeometry(1.9, 0.07, 0.14), 0x1f2937, 1.1, 0.9, 1.5); arm.rotation.y = 0.7;
+      this.frames.push(dt => { pl.rotation.y += dt * 1.2; });
+      this.blob(g, 3); return g;
+    }
+    // static rod between two getters (cable); updated every frame
+    rod(ga, gb, color, r = 0.08, op = 1) {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1, 8), new THREE.MeshStandardMaterial({ color, roughness: 0.6, transparent: op < 1, opacity: op }));
+      const up = new THREE.Vector3(0, 1, 0), d = new THREE.Vector3();
+      const upd = () => { const a = ga(), b = gb(); if (!a || !b) { m.visible = false; return; } m.visible = true; d.set(b.x - a.x, b.y - a.y, b.z - a.z); const L = d.length() || 0.001; m.position.set((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); m.scale.set(1, L, 1); m.quaternion.setFromUnitVectors(up, d.normalize()); };
+      upd(); this.frames.push(upd); m.userData.stop = () => { const i = this.frames.indexOf(upd); if (i >= 0) this.frames.splice(i, 1); };
+      return this.add(m);
+    }
+    // glowing beads flowing along an arc between two getters
+    stream(ga, gb, color, n = 8, lift = 2.4) {
+      const beads = [];
+      for (let i = 0; i < n; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), this.glow(color, 0.9)); this.root.add(b); beads.push(b); }
+      const f = (dt, now) => {
+        const a = ga(), b = gb(); if (!a || !b) { beads.forEach(x => { x.visible = false; }); return; }
+        beads.forEach((m, i) => { const t = ((now / 1600) + i / n) % 1, u = 1 - t; m.visible = true;
+          m.position.set(u * u * a.x + 2 * u * t * (a.x + b.x) / 2 + t * t * b.x, u * u * a.y + 2 * u * t * ((a.y + b.y) / 2 + lift) + t * t * b.y, u * u * a.z + 2 * u * t * (a.z + b.z) / 2 + t * t * b.z); });
+      };
+      this.frames.push(f);
+      return { stop: () => { const i = this.frames.indexOf(f); if (i >= 0) this.frames.splice(i, 1); beads.forEach(b => this.remove(b)); } };
+    }
+    // small square text tile sprite (1-3 chars); returns sprite with .setCh(text)
+    glyph(size = 0.74) {
+      const cv = document.createElement('canvas'); cv.width = cv.height = 96;
+      const tex = new THREE.CanvasTexture(cv);
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+      sp.scale.set(size, size, 1); sp.renderOrder = 15;
+      sp.setCh = c => {
+        const g = cv.getContext('2d'); g.clearRect(0, 0, 96, 96);
+        const t = c === '\0' ? '·' : c === '\n' ? '↵' : c === ' ' ? '␣' : String(c);
+        const fs = t.length > 2 ? 38 : t.length > 1 ? 50 : 64;
+        g.font = '700 ' + fs + 'px ui-monospace,Menlo,monospace'; g.fillStyle = '#fff'; g.strokeStyle = 'rgba(0,0,0,.75)'; g.lineWidth = 6; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.strokeText(t, 48, 50); g.fillText(t, 48, 50); tex.needsUpdate = true;
+      };
+      return this.add(sp);
     }
     bindInput() {
       const c = this.renderer.domElement, ptrs = new Map();
@@ -162,7 +332,7 @@ const Lab = (function () {
     }
     loop(now) {
       requestAnimationFrame(this.loop);
-      const dt = Math.min(0.25, (now - this.last) / 1000); this.last = now;
+      const dt = Math.max(0, Math.min(0.25, (now - this.last) / 1000)); this.last = now;
       if (!this.el.offsetParent) return;
       const cw = this.el.clientWidth, ch = this.el.clientHeight;
       if (cw !== this.w || ch !== this.h) { this.w = cw; this.h = ch; this.renderer.setSize(cw, ch, false); this.renderer.domElement.style.width = cw + 'px'; this.renderer.domElement.style.height = ch + 'px'; this.camera.aspect = cw / Math.max(1, ch); this.camera.updateProjectionMatrix(); }

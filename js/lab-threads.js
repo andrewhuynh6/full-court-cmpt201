@@ -92,62 +92,67 @@ Lab.register({
     const corePos = k => ({ x: (k - (cores - 1) / 2) * 4.8, z: 1.0 });
     const gatePos = j => ({ x: (j - (S.mx.length - 1) / 2) * 6, z: -4 });
     function build() {
-      W.clear(); M = { th: [], mx: [], core: [] };
+      W.clear(); M = { th: [], mx: [], core: [], cubes: [] };
       W.view(0.3, 0.85, 18, 0, 0, -0.8);
       for (let k = 0; k < cores; k++) {
-        const p = corePos(k);
-        const c = W.cyl(1.9, 0.2, 0x64748b, p.x, 0.1, p.z); M.core[k] = c;
+        const p = corePos(k), c = W.chip(); c.position.set(p.x, 0, p.z); M.core[k] = c;
         W.label('CORE ' + k, { pos: [p.x, 0.9, p.z + 2.2], scale: 0.6 });
       }
-      M.pillar = W.box(1.6, 1, 1.6, 0xf97316, 0, 0.5, -9);
+      W.rbox(2.6, 0.3, 2.6, 0x475569, 0, 0.15, -9, 0.12);
       M.cLabel = W.label('counter', { pos: [0, 3, -9], scale: 0.9 });
-      W.label('shared memory', { pos: [0, 0.6, -7.4], scale: 0.55 });
+      W.label('shared memory', { pos: [0, 0.6, -7.2], scale: 0.55 });
       S.mx.forEach((m, j) => {
         const g = gatePos(j);
-        m.ring = W.ring(1.1, 0.16, 0x22c55e, g.x, 1.4, g.z);
+        m.lock = W.padlock(); m.lock.position.set(g.x, 0, g.z);
         m.lbl = W.label(m.name, { pos: [g.x, 3.2, g.z], scale: 0.68 });
-        W.box(0.3, 1.4, 0.3, 0x64748b, g.x - 1.1, 0.7, g.z); W.box(0.3, 1.4, 0.3, 0x64748b, g.x + 1.1, 0.7, g.z);
       });
       S.th.forEach((t, i) => {
         const p = bayPos(i);
-        t.mesh = W.box(1.5, 1.1, 1.5, num(HEX[i % 6]), p.x, 0.55, p.z);
-        t.lbl = W.label(t.name, { pos: [p.x, 2.2, p.z], scale: 0.62 });
+        t.mesh = W.worker(num(HEX[i % 6])); t.mesh.position.set(p.x, 0, p.z);
+        t.lbl = W.label(t.name, { pos: [p.x, 2.9, p.z], scale: 0.62 });
         t.onCore = false;
       });
       paintAll();
     }
     function slot(t) {
       const i = S.th.indexOf(t);
-      if (t.onCoreAt != null && t.onCore) { const p = corePos(t.onCoreAt); return { x: p.x, y: 1.0, z: p.z }; }
+      if (t.onCoreAt != null && t.onCore) { const p = corePos(t.onCoreAt); return { x: p.x, y: 0.55, z: p.z }; }
       if (t.st === 'blocked' && t.wait) {
         const j = S.mx.indexOf(t.wait), g = gatePos(j), q = t.wait.waiters.indexOf(t);
-        return { x: g.x, y: 0.55, z: g.z + 2.2 + Math.max(0, q) * 1.8 };
+        return { x: g.x, y: 0, z: g.z + 2.4 + Math.max(0, q) * 1.8 };
       }
-      const p = bayPos(i); return { x: p.x, y: 0.55, z: p.z };
+      const p = bayPos(i); return { x: p.x, y: 0, z: p.z };
     }
+    function stackTop() { return 0.3 + Math.min(10, S.counter) * 0.95 + 0.4; }
     function paintAll() {
       S.th.forEach(t => {
         if (!t.mesh) return;
-        const s = slot(t); W.move(t.mesh, s.x, s.y, s.z); W.move(t.lbl, s.x, s.y + 1.6, s.z);
-        W.setColor(t.mesh, t.st === 'blocked' ? 0xb91c1c : t.st === 'done' ? 0x64748b : num(HEX[S.th.indexOf(t) % 6]));
+        const s = slot(t); W.move(t.mesh, s.x, s.y, s.z); W.move(t.lbl, s.x, s.y + 2.9, s.z);
+        const col = num(HEX[S.th.indexOf(t) % 6]);
+        W.setWorker(t.mesh, t.st === 'blocked' ? 0xdc2626 : t.st === 'done' ? 0x64748b : col, t.st === 'blocked' ? 'wait' : t.onCore ? 'busy' : 'idle');
         t.lbl.setText(t.name + (t.tmp != null ? '  tmp=' + t.tmp : '') + (t.st === 'blocked' ? '  waits ' + t.wait.name : t.st === 'done' ? '  done' : ''), t.st === 'blocked' ? '#fecaca' : '#fff', t.st === 'blocked' ? 'rgba(127,29,29,.9)' : undefined);
       });
+      M.core.forEach((c, k) => c.userData.setActive(S.th.some(t => t.onCore && t.onCoreAt === k)));
       S.mx.forEach(m => {
-        if (!m.ring) return;
-        W.setColor(m.ring, m.owner ? 0xef4444 : 0x22c55e);
+        if (!m.lock) return;
+        m.lock.userData.setLocked(!!m.owner);
         m.lbl.setText(m.name + (m.owner ? ': held by ' + m.owner.name : ': free'), m.owner ? '#fecaca' : '#bbf7d0', m.owner ? 'rgba(127,29,29,.9)' : 'rgba(20,83,45,.9)');
       });
-      const h = Math.min(9, 1 + S.counter * 0.7);
-      if (M.pillar) { M.pillar.scale.y = h; M.pillar.position.y = h / 2; M.cLabel.position.y = h + 1.4; M.cLabel.setText('counter = ' + S.counter + ' (want ' + expected() + ')', '#fff'); }
+      const n = Math.min(10, S.counter);
+      while (M.cubes.length < n) { const k = M.cubes.length, c = W.rbox(0.95, 0.9, 0.95, 0xf97316, 0, 0.3 + 0.45 + k * 0.95, -9, 0.16); W.pulse(c, 1.25, 350); M.cubes.push(c); }
+      while (M.cubes.length > n) W.remove(M.cubes.pop());
+      M.cLabel.position.y = stackTop() + 0.9;
+      M.cLabel.setText('counter = ' + S.counter + ' (want ' + expected() + ')', '#fff');
     }
     function visual(ev, coreIdx) {
-      const t = ev.t, top = { x: 0, y: M.pillar.position.y + 0.8, z: -9 };
+      const t = ev.t, top = { x: 0, y: stackTop() + 0.3, z: -9 };
       t.onCore = true; t.onCoreAt = coreIdx % cores;
       paintAll();
-      if (ev.op.k === 'load') W.beam(top, t.mesh.userData.to || t.mesh.position, 0x38bdf8, 700);
-      if (ev.op.k === 'store') { W.beam(t.mesh.userData.to || t.mesh.position, top, 0xf97316, 700); W.pulse(M.pillar, 1.15, 500); }
-      if (ev.op.k === 'lock' || ev.op.k === 'unlock') { const m = S.mx[ev.op.m]; W.pulse(m.ring, 1.4, 450); }
-      setTimeout(() => { t.onCore = false; t.onCoreAt = null; if (M.pillar) paintAll(); ui(); }, Math.max(350, tickMs * 0.6));
+      const tp = t.mesh.userData.to || t.mesh.position, me = { x: tp.x, y: tp.y + 1.2, z: tp.z };
+      if (ev.op.k === 'load') W.beam(top, me, 0x38bdf8, 700);
+      if (ev.op.k === 'store') { W.beam(me, top, 0xf97316, 700); }
+      if (ev.op.k === 'lock' || ev.op.k === 'unlock') { const m = S.mx[ev.op.m]; W.pulse(m.lock, 1.3, 450); }
+      setTimeout(() => { t.onCore = false; t.onCoreAt = null; if (M.cLabel) paintAll(); ui(); }, Math.max(350, tickMs * 0.6));
     }
 
     // ── running ──

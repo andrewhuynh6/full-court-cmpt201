@@ -9,13 +9,13 @@ Lab.register({
     const form = { port: 8080, backlog: 2, text: 'hello', n: 64 };
 
     // ── scene objects ──
+    const num = h => parseInt(h.slice(1), 16);
     function reset() {
       W.clear(); W.makeGrid();
-      W.view(0.45, 0.9, 19, 0, 0, -2.2);
+      W.view(0.45, 0.9, 21.5, 0, 0, -2.2);
       procs = []; actors = []; code = []; inflight = 0; nClient = 0; sig = '';
-      const hub = W.cyl(1.7, 0.3, 0x64748b, 0, 0.15, 0);
-      W.label('network', { pos: [0, 1.4, 0], scale: 0.72 });
-      W.ring(2.4, 0.05, 0x94a3b8, 0, 0.32, 0).rotation.x = Math.PI / 2;
+      W.router();
+      W.label('network', { pos: [0, 2.9, 0], scale: 0.72 });
       addProc('server'); addProc('client');
       sel = actors[0];
       layout(); refresh(true);
@@ -24,17 +24,20 @@ Lab.register({
     function addProc(kind) {
       const server = kind === 'server';
       const p = { kind, id: server ? 'S' : 'C' + (++nClient), name: server ? 'Server' : 'Client ' + nClient, socks: [], nextFd: 3, actors: [], x: 0, z: 0 };
-      p.box = W.box(server ? 5.8 : 3.6, 1, server ? 9.6 : 3.4, server ? 0x475569 : 0x78716c, 0, 0.5, 0);
+      p.box = W.rbox(server ? 6 : 3.8, 0.3, server ? 10.2 : 3.6, server ? 0x3b4557 : 0x6b6359, 0, 0.15, 0, 0.12);
+      if (server) { p.models = [W.server(), W.server()]; }
+      else { p.models = [W.laptop()]; }
       p.title = W.label(p.name + (server ? ' (process)' : ''), { scale: 0.72 });
       procs.push(p);
+      p.cable = W.rod(() => ({ x: p.x, y: 0.12, z: p.z }), () => ({ x: 0, y: 0.12, z: 0 }), 0x64748b, 0.1);
       addActor(p, 'main');
-      p.link = W.line(() => ({ x: p.x, y: 0.4, z: p.z }), () => ({ x: 0, y: 0.4, z: 0 }), 0x94a3b8, 0.5);
       layout();
       return p;
     }
     function addActor(p, nm) {
-      const idx = p.actors.length;
-      const a = { id: p.kind === 'server' ? 'S' + idx : p.id, proc: p, name: nm, idx, blocked: null, selFd: null, cidx: actors.length };
+      const idx = p.actors.length, cidx = actors.length;
+      const a = { id: p.kind === 'server' ? 'S' + idx : p.id, proc: p, name: nm, idx, blocked: null, selFd: null, cidx };
+      a.body = W.worker(num(ACOL[cidx % 8]));
       a.lbl = W.label('', { scale: 0.6 });
       p.actors.push(a); actors.push(a);
       layout();
@@ -45,63 +48,70 @@ Lab.register({
     function layout() {
       const clients = procs.filter(p => p.kind === 'client'), n = clients.length;
       procs.forEach(p => {
-        if (p.kind === 'server') { p.x = -6.6; p.z = 0; }
+        const sv = p.kind === 'server';
+        if (sv) { p.x = -6.6; p.z = 0; }
         else { const i = clients.indexOf(p); p.x = 6.6; p.z = (i - (n - 1) / 2) * (n > 2 ? 4.6 : 5.6); }
-        W.move(p.box, p.x, 0.5, p.z);
-        W.move(p.title, p.x, 0.9, p.z + (p.kind === 'server' ? 5.9 : 2.6));
-        p.actors.forEach((a, i) => W.move(a.lbl, p.x, 3.0 + i * 0.62, p.z + (p.kind === 'server' ? -5.6 : -2.3)));
+        W.move(p.box, p.x, 0.15, p.z);
+        if (sv) { p.models[0].position.set(p.x - 1.7, 0, p.z - 6.6); p.models[1].position.set(p.x + 1.7, 0, p.z - 6.6); }
+        else W.move(p.models[0], p.x + 0.3, 0.3, p.z - 0.9);
+        W.move(p.title, p.x, 0.7, p.z + (sv ? 5.9 : 2.7));
+        p.actors.forEach((a, i) => {
+          const wx = sv ? p.x + 3.9 : p.x - 2.7, wz = sv ? p.z - 3.8 + i * 1.7 : p.z;
+          W.move(a.body, wx, 0, wz); W.move(a.lbl, wx, 3.0, wz);
+        });
         p.socks.forEach(s => { if (s.mesh) placeSock(s); });
       });
     }
     function live(p) { return p.socks.filter(s => s.fd != null && s.state !== 'CLOSED'); }
     function sockPos(s) {
       const p = s.proc, L = live(p), i = Math.max(0, L.indexOf(s));
-      if (p.kind === 'server') { const col = i % 2, row = Math.floor(i / 2); return { x: p.x + (col ? 1.5 : -1.5), y: 1.25, z: p.z - 3.6 + row * 1.8 }; }
-      return { x: p.x, y: 1.25, z: p.z + (i - (L.length - 1) / 2) * 1.25 };
+      if (p.kind === 'server') { const col = i % 2, row = Math.floor(i / 2); return { x: p.x + (col ? 1.5 : -1.5), y: 0.3, z: p.z - 3.6 + row * 1.8 }; }
+      return { x: p.x + (i - (L.length - 1) / 2) * 1.2, y: 0.3, z: p.z + 0.9 };
     }
     function placeSock(s) {
-      const q = sockPos(s), col = s.proc.kind === 'server' ? (live(s.proc).indexOf(s) % 2 ? 1.1 : -1.1) : 0;
+      const q = sockPos(s), L = live(s.proc), i = L.indexOf(s);
+      const col = s.proc.kind === 'server' ? (i % 2 ? 1.1 : -1.1) : 0;
       W.move(s.mesh, q.x, q.y, q.z);
-      W.move(s.lbl, q.x + col, q.y + 1.0, q.z);
-      (s.qm || []).forEach((c, k) => W.move(c, q.x + (s.proc.kind === 'server' ? (live(s.proc).indexOf(s) % 2 ? 1.2 : -1.2) : 1.2), q.y - 0.2 + k * 0.55, q.z + 0.9));
+      W.move(s.lbl, q.x + col, q.y + 1.6 + (s.proc.kind === 'server' ? 0 : (i % 2) * 0.55), q.z);
+      (s.qm || []).forEach((c, k) => W.move(c, q.x + (s.proc.kind === 'server' ? (i % 2 ? 1.2 : -1.2) : 0), q.y + 0.2 + k * 0.16, q.z + (s.proc.kind === 'server' ? 0.95 : 1.0)));
     }
     function newSock(p, state) {
       const s = { fd: p.nextFd++, proc: p, state: state || 'NEW', port: 0, backlog: 0, peer: null, rbuf: '', queue: [], qm: [] };
       p.socks.push(s);
-      s.mesh = W.cyl(0.5, 0.45, COL.NEW, p.x, 1.25, p.z);
+      s.mesh = W.jack();
       s.lbl = W.label('', { scale: 0.6 });
-      s.mesh.position.set(p.x, 3, p.z);
-      s.lbl.position.set(p.x, 3.5, p.z);
+      s.mesh.position.set(p.x, 3, p.z); s.lbl.position.set(p.x, 4, p.z);
       placeSock(s); W.pulse(s.mesh);
       return s;
     }
     function hideSock(s) {
-      if (s.line) { s.line.userData.stop(); W.remove(s.line); if (s.peer && s.peer.line === s.line) s.peer.line = null; s.line = null; }
+      if (s.line) { const l = s.line; l.stop(); if (s.peer && s.peer.line === l) s.peer.line = null; s.line = null; }
       (s.qm || []).forEach(c => W.remove(c)); s.qm = [];
       if (s.mesh) { W.remove(s.mesh); W.remove(s.lbl); s.mesh = s.lbl = null; }
     }
     function paint(s) {
       if (!s.mesh) return;
-      W.setColor(s.mesh, COL[s.state] || COL.NEW);
+      W.setJack(s.mesh, COL[s.state] || COL.NEW);
       const SH = { PEER_CLOSED: 'PEER CLOSED', ESTAB: 'ESTAB' };
       let t = 'fd' + s.fd + ' ' + (SH[s.state] || s.state) + (s.port && s.state !== 'ESTAB' ? ' :' + s.port : '');
       if (s.state === 'LISTEN' && s.queue.length) t += ' q' + s.queue.length;
       if (s.rbuf) t += ' "' + s.rbuf.slice(0, 6).replace(/\n/g, '\\n') + (s.rbuf.length > 6 ? '..' : '') + '"';
       s.lbl.setText(t, '#fff');
-      while (s.qm.length < s.queue.length) { const c = W.box(0.5, 0.5, 0.5, 0xeab308, s.mesh.position.x, 2.2, s.mesh.position.z); s.qm.push(c); W.pulse(c); }
+      while (s.qm.length < s.queue.length) { const c = W.envelope(0xeab308); c.scale.setScalar(0.8); c.position.set(s.mesh.position.x, 3, s.mesh.position.z); W.root.add(c); s.qm.push(c); W.pulse(c); }
       while (s.qm.length > s.queue.length) W.remove(s.qm.pop());
       placeSock(s);
     }
     function allSocks() { return procs.flatMap(p => p.socks).filter(s => s.fd != null && s.state !== 'CLOSED'); }
-    const pos = s => { const o = (s.mesh ? (s.mesh.userData.to || s.mesh.position) : (s.listener && s.listener.mesh ? s.listener.mesh.position : { x: s.proc.x, y: 1.2, z: s.proc.z })); return { x: o.x, y: o.y, z: o.z }; };
+    const pos = s => { const o = (s.mesh ? (s.mesh.userData.to || s.mesh.position) : (s.listener && s.listener.mesh ? s.listener.mesh.position : { x: s.proc.x, y: 0.3, z: s.proc.z })); return { x: o.x, y: o.y, z: o.z }; };
     function packet(from, to, color, text, cb) {
       inflight++;
       const a = pos(from), b = pos(to);
-      W.fly([a, { x: a.x, y: 2.6, z: a.z }, { x: 0, y: 2.8, z: 0 }, { x: b.x, y: 2.6, z: b.z }, b], color, text, () => { inflight--; if (cb) cb(); refresh(); });
+      W.fly([{ x: a.x, y: a.y + 1, z: a.z }, { x: a.x, y: 2.8, z: a.z }, { x: 0, y: 3.4, z: 0 }, { x: b.x, y: 2.8, z: b.z }, { x: b.x, y: b.y + 1, z: b.z }], color, text, () => { inflight--; if (cb) cb(); refresh(); });
     }
     function link(a, b) {
       if (!a.mesh || !b.mesh || a.line) return;
-      const l = W.line(() => a.mesh && a.mesh.position, () => b.mesh && b.mesh.position, 0xf97316, 0.9);
+      const up = o => ({ x: o.position.x, y: o.position.y + 0.9, z: o.position.z });
+      const l = W.stream(() => a.mesh && up(a.mesh), () => b.mesh && up(b.mesh), 0xf97316);
       a.line = b.line = l;
     }
 
@@ -135,7 +145,7 @@ Lab.register({
           const pend = s.queue.shift();
           pend.fd = ac.proc.nextFd++; ac.proc.socks.push(pend);
           if (pend.state === 'QUEUED') pend.state = 'ESTAB';
-          pend.mesh = W.cyl(0.5, 0.45, COL.ESTAB, s.mesh.position.x, 1.25, s.mesh.position.z);
+          pend.mesh = W.jack(); pend.mesh.position.copy(s.mesh.position);
           pend.lbl = W.label('', { scale: 0.6 }); pend.qm = [];
           placeSock(pend); W.pulse(pend.mesh, 1.5);
           link(pend, pend.peer); paint(pend); paint(s); layout();
@@ -269,10 +279,11 @@ Lab.register({
     }
     function drawActors() {
       actors.forEach(a => {
-        const t = (a === sel ? '> ' : '') + a.name + (a.blocked ? '  ⏸ ' + a.blocked.name + '()' : '');
-        a.lbl.setText(t, a.blocked ? '#fecaca' : ACOL[a.cidx % 8], a.blocked ? 'rgba(127,29,29,.9)' : undefined);
+        const bl = !!a.blocked, t = (a === sel ? '> ' : '') + a.name + (bl ? '  ⏸ ' + a.blocked.name + '()' : '');
+        W.setWorker(a.body, bl ? 0xdc2626 : num(ACOL[a.cidx % 8]), bl ? 'wait' : 'idle');
+        a.lbl.setText(t, bl ? '#fecaca' : ACOL[a.cidx % 8], bl ? 'rgba(127,29,29,.9)' : undefined);
       });
-      procs.forEach(p => W.setColor(p.box, p.actors.some(a => a.blocked) ? 0x7f1d1d : (p.kind === 'server' ? 0x475569 : 0x78716c)));
+      procs.forEach(p => { const bl = p.actors.some(a => a.blocked); W.setColor(p.box, bl ? 0x7f1d1d : (p.kind === 'server' ? 0x3b4557 : 0x6b6359)); if (p.kind === 'client') p.models[0].userData.screen.material.color.set(bl ? 0xdc2626 : 0x2563eb), p.models[0].userData.screen.material.emissive.set(bl ? 0xdc2626 : 0x2563eb); });
     }
     function hud() {
       const leg = [['NEW', 'socket()'], ['BOUND', 'bind()'], ['LISTEN', 'listen()'], ['ESTAB', 'connected'], ['PEER_CLOSED', 'peer closed']]
