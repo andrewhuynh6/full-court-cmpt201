@@ -1,7 +1,7 @@
 // ── Visualize 3D: Security & crypto (hash, signature, encryption, tampering, replay) ──
 // Toy parameters so every number is checkable by hand. Real systems use SHA-256 and 2048+ bit RSA.
 Lab.register({
-  id: 'crypto', title: 'Security & crypto', icon: 'shield-check',
+  id: 'crypto', title: 'Security', icon: 'shield-check',
   make(ctx) {
     const W = ctx.world, esc = ctx.esc;
     // Alice signs with (N_A, D_A) and everyone verifies with (N_A, E_A). Bob decrypts with (N_B, D_B).
@@ -24,8 +24,9 @@ Lab.register({
       return g;
     }
     function reset() {
-      W.clear(); W.makeGrid(); W.view(0.3, 0.86, 18, 0, 0, 0.5);
+      W.clear(); W.makeGrid(); W.view(Math.PI / 4, 0.95, 15, 0, 0, 0.5);
       clock = 100; last = null; seen = 0; lines = []; inflight = 0; sig = '';
+      ctx.seq.lanes(['Alice', 'Mallory', 'Bob']); ctx.seq.clear();
       [['Alice', -7.2, 0xf472b6, 1], ['Bob', 7.2, 0x38bdf8, -1]].forEach(([n, x, col, dir]) => {
         W.rbox(5, 0.3, 4.2, 0x3b4557, x, 0.15, -0.5, 0.12);
         const pc = W.laptop(); pc.position.set(x, 0.3, -1.5);
@@ -70,11 +71,14 @@ Lab.register({
         last = JSON.parse(JSON.stringify(p));
       }
       clock += 1;
+      const sq = (f, t, text, kind, x) => ctx.seq.add({ from: f, to: t, text, kind: kind || 'call', focus: { x: x || 0, z: 0 } });
+      if (!replay) { if (form.sign) sq('Alice', 'Alice', 'hash + sign (private key)', 'call', -7.2); if (form.enc) sq('Alice', 'Alice', 'encrypt (Bob public key)', 'call', -7.2); }
       const A = { x: alice.x, y: 2.2, z: 0.2 }, M = { x: 0, y: 2.4, z: -1.6 }, B = { x: bob.x, y: 2.2, z: 0.2 };
       const mid = { x: 0, y: 3.3, z: 0.8 };
       const col = p.ct ? 0xa855f7 : p.sig ? 0x22c55e : 0x94a3b8;
       const show = q => q.ct ? 'ciphertext ' + q.ct.slice(0, 3).join(' ') + '..' : '"' + q.msg + '"';
-      inflight++; W.setWorker(alice.w, 0xf472b6, 'busy');
+      inflight++; W.setWorker(alice.w, 0xf472b6, 'busy'); W.focusAt(-7.2, 0, 0);
+      sq('Alice', 'Mallory', show(p), 'pkt', -3);
       W.fly([A, mid, M], col, show(p), () => {
         W.setWorker(alice.w, 0xf472b6, 'idle');
         // Mallory
@@ -90,6 +94,8 @@ Lab.register({
           const dMal = 1103; p.sig = mpow(digestOf(fm, p.ts), dMal, NA);
           step('warn', 'Mallory writes her own message "' + fm + '", hashes it, and signs with HER key (she does not have Alice\'s).');
         }
+        sq('Mallory', 'Mallory', form.mal === 'edit' && !replay ? 'edits the message' : form.mal === 'forge' && !replay ? 'forges own message + sig' : replay ? 'replays old packet' : (p.ct ? 'sees only numbers' : 'reads the message'), form.mal !== 'none' || replay ? 'block' : 'call', 0);
+        sq('Mallory', 'Bob', show(p), 'pkt', 3);
         setTimeout(() => W.setWorker(mallory, 0x7f1d1d, 'idle', 0x111827), 900);
         W.fly([M, mid, B], col, show(p), () => { inflight--; verify(p, replay); }, 15);
       }, 15);
@@ -113,7 +119,8 @@ Lab.register({
         }
       }
       const edited = !replay && (form.mal === 'edit') && p.sig == null;
-      resultLbl.visible = true;
+      resultLbl.visible = true; W.focusAt(7.2, 0, 0);
+      ctx.seq.add({ from: 'Bob', to: 'Bob', text: okAll ? (p.sig == null ? 'accepts (unverified)' : 'verify ✓ accepted') : 'verify ✗ rejected', kind: okAll ? (p.sig == null ? 'block' : 'ret') : 'err', focus: { x: 7.2, z: 0 } });
       if (!okAll) { resultLbl.setText('REJECTED: ' + why.split(':')[0], '#fecaca', 'rgba(127,29,29,.95)'); ctx.msg('Bob <b>rejected</b> the packet: ' + why + '.', 'ok'); }
       else if (p.sig == null) { resultLbl.setText('ACCEPTED (unverified)', '#fde68a', 'rgba(120,80,0,.95)'); ctx.msg('Bob accepted "' + esc(msg) + '"' + (edited ? ', <b>including Mallory\'s edit</b>' : '') + '. Without a signature there is no integrity or authenticity.', 'err'); }
       else { resultLbl.setText('VALID: "' + msg + '"', '#bbf7d0', 'rgba(20,83,45,.95)'); ctx.msg('Bob accepted a message that is intact, authentic and fresh.', 'ok'); }
@@ -212,7 +219,8 @@ Lab.register({
     ];
 
     function skeleton() { return '// Pseudo-C: the protocol you built (toy RSA, n=' + NA + '; real systems use SHA-256 + 2048-bit RSA)\n' + renderCode().join('\n'); }
-    const inst = { alive: true, presets, reset, busy: () => inflight > 0, skeleton, dispose() { inst.alive = false; } };
+    const views = () => [{ label: 'Alice', x: -7.2, z: 0, zoom: 0.55 }, { label: 'Mallory', x: 0, z: -1, zoom: 0.55 }, { label: 'Bob', x: 7.2, z: 0, zoom: 0.55 }];
+    const inst = { alive: true, views, presets, reset, busy: () => inflight > 0, skeleton, dispose() { inst.alive = false; } };
     return inst;
   }
 });

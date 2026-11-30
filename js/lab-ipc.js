@@ -1,6 +1,6 @@
 // ── Visualize 3D: IPC (pipe, read/write, closing unused ends, shared memory + semaphores) ──
 Lab.register({
-  id: 'ipc', title: 'IPC: pipes & shared memory', icon: 'share-2',
+  id: 'ipc', title: 'IPC', icon: 'share-2',
   make(ctx) {
     const W = ctx.world, esc = ctx.esc;
     const CAP = 8, NCELL = 6;
@@ -12,8 +12,9 @@ Lab.register({
 
     // ── scene ──
     function reset() {
-      W.clear(); W.makeGrid(); W.view(0.3, 0.88, 17, 0, 0, 2);
+      W.clear(); W.makeGrid(); W.view(Math.PI / 4, 0.95, 16, 0, 0, 2);
       code = []; inflight = 0; sig = ''; pipe = null; shm = null;
+      ctx.seq.lanes(['A', 'pipe', 'B', 'shared mem']); ctx.seq.clear();
       procs = [];
       [['A', 'Process A (parent)', -9], ['B', 'Process B (child)', 9]].forEach(([id, name, x], i) => {
         const p = { id, name, x, fds: {}, blocked: null, ports: {}, ci: i };
@@ -159,11 +160,17 @@ Lab.register({
       if (p.blocked) { ctx.msg('<b>' + p.id + '</b> is stuck in <code>' + p.blocked.name + '()</code>. It cannot do anything else until that call returns.', 'err'); return; }
       if (name !== 'pipe' && name !== 'shm' && !name.startsWith('sem') && name !== 'store' && name !== 'load' && !pipe) { ctx.msg('Call <code>pipe()</code> first.', 'err'); return; }
       const ln = { p, name, a: Object.assign({}, a), res: undefined }; code.push(ln);
+      const res = /^(pipe|write|read|close)$/.test(name) ? 'pipe' : 'shared mem';
+      const brief = { pipe: 'pipe() + fork()', write: 'write(fd' + a.fd + ', "' + String(a.text).slice(0, 6) + '")', read: 'read(fd' + a.fd + ', ' + a.n + ')', close: 'close(fd' + a.fd + ')', shm: 'mmap(shared)', store: 'm[' + a.cell + '] = ' + a.val, load: 'x = m[' + a.cell + ']', sem_post: 'sem_post(' + a.sem + ')', sem_wait: 'sem_wait(' + a.sem + ')' }[name] || name;
+      ln.res_ = res; ln.ev = ctx.seq.add({ from: p.id, to: res, text: brief, kind: 'call', focus: { x: p.x, z: 0 } });
+      W.focusAt(p.x, 0, 0);
       let r; try { r = H[name](p, a); } catch (e) { r = E('EINVAL', String(e)); }
-      if (r.block) { p.blocked = Object.assign({ name, ln }, r.block); ln.res = 'blocked'; } else settle(ln, r);
+      if (r.block) { p.blocked = Object.assign({ name, ln }, r.block); ln.res = 'blocked'; ctx.seq.update(ln.ev, { kind: 'block', text: ctx0(ln) + ' ⏸ blocks' }); } else settle(ln, r);
       pump();
     }
+    const ctx0 = ln => { const e = ctx.seq._q.ev.find(x => x.id === ln.ev); return e ? e.text.replace(/ ⏸ blocks$/, '') : ln.name; };
     function settle(ln, r) {
+      ctx.seq.add({ from: ln.res_, to: ln.p.id, text: r.err ? r.err : '→ ' + (r.data ? '"' + String(r.data).slice(0, 8) + '"' : r.ret), kind: r.err ? 'err' : 'ret', focus: { x: ln.p.x, z: 0 } });
       if (r.err) { ln.res = '-1 ' + r.err; ctx.msg('<b>' + r.err + '</b>: ' + r.why, 'err'); }
       else { ln.res = r.ret; ln.data = r.data; if (r.note) ctx.msg(r.note, 'info'); }
     }
@@ -299,7 +306,8 @@ Lab.register({
       procs.forEach(p => { out.push('', '// ===== ' + p.name + ' ====='); code.filter(l => l.p === p).forEach(l => out.push(lineText(l))); });
       return out.join('\n');
     }
-    const inst = { alive: true, presets, reset: () => { sel = null; reset(); sel = procs[0]; refresh(true); }, busy: () => inflight > 0, skeleton, dispose() { inst.alive = false; } };
+    const views = () => [{ label: 'Process A', x: -9, z: 0, zoom: 0.55 }, { label: 'Pipe', x: 0, z: -3.2, zoom: 0.5 }, { label: 'Process B', x: 9, z: 0, zoom: 0.55 }, { label: 'Shared mem', x: 0, z: 5.5, zoom: 0.5 }];
+    const inst = { alive: true, views, presets, reset: () => { sel = null; reset(); sel = procs[0]; refresh(true); }, busy: () => inflight > 0, skeleton, dispose() { inst.alive = false; } };
     return inst;
   }
 });

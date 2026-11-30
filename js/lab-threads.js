@@ -1,6 +1,6 @@
 // ── Visualize 3D: Threads & mutex (counter++ races, lock/unlock, deadlock) ──
 Lab.register({
-  id: 'threads', title: 'Threads & mutex', icon: 'cpu',
+  id: 'threads', title: 'Threads', icon: 'cpu',
   make(ctx) {
     const W = ctx.world, esc = ctx.esc;
     const HEX = ['#38bdf8', '#f472b6', '#facc15', '#4ade80', '#c084fc', '#fb923c'];
@@ -93,7 +93,8 @@ Lab.register({
     const gatePos = j => ({ x: (j - (S.mx.length - 1) / 2) * 6, z: -4 });
     function build() {
       W.clear(); M = { th: [], mx: [], core: [], cubes: [] };
-      W.view(0.3, 0.85, 18, 0, 0, -0.8);
+      ctx.seq.lanes([...S.th.map(t => t.name), 'counter', ...S.mx.map(m => m.name)]); ctx.seq.clear();
+      W.view(Math.PI / 4, 0.95, 14, 0, 0, -1.8);
       for (let k = 0; k < cores; k++) {
         const p = corePos(k), c = W.chip(); c.position.set(p.x, 0, p.z); M.core[k] = c;
         W.label('CORE ' + k, { pos: [p.x, 0.9, p.z + 2.2], scale: 0.6 });
@@ -149,6 +150,13 @@ Lab.register({
       t.onCore = true; t.onCoreAt = coreIdx % cores;
       paintAll();
       const tp = t.mesh.userData.to || t.mesh.position, me = { x: tp.x, y: tp.y + 1.2, z: tp.z };
+      W.focusAt(tp.x, 0, tp.z);
+      const fc = { x: tp.x, z: tp.z }, K = ev.op.k;
+      if (K === 'load') ctx.seq.add({ from: 'counter', to: t.name, text: 'load → ' + t.tmp, kind: 'call', focus: fc });
+      else if (K === 'add') ctx.seq.add({ from: t.name, to: t.name, text: 'add → tmp=' + t.tmp, kind: 'call', focus: fc });
+      else if (K === 'store') ctx.seq.add({ from: t.name, to: 'counter', text: 'store ' + S.counter, kind: 'call', focus: fc });
+      else if (K === 'lock') ctx.seq.add({ from: t.name, to: S.mx[ev.op.m].name, text: ev.blocked ? 'lock ⏸ waits for ' + S.mx[ev.op.m].owner.name : 'lock ✓', kind: ev.blocked ? 'block' : 'call', focus: fc });
+      else if (K === 'unlock') ctx.seq.add({ from: t.name, to: S.mx[ev.op.m].name, text: 'unlock' + (ev.handoff ? ' → ' + ev.handoff.name + ' wakes' : ''), kind: 'ret', focus: fc });
       if (ev.op.k === 'load') W.beam(top, me, 0x38bdf8, 700);
       if (ev.op.k === 'store') { W.beam(me, top, 0xf97316, 700); }
       if (ev.op.k === 'lock' || ev.op.k === 'unlock') { const m = S.mx[ev.op.m]; W.pulse(m.lock, 1.3, 450); }
@@ -487,7 +495,8 @@ counter++;          // no lock: data race with the others
       errorLines() { return []; }
     };
 
-    const inst = { alive: true, codeApi, presets, reset, busy: () => running, skeleton, dispose() { inst.alive = false; stop(); } };
+    const views = () => [{ label: 'Counter', x: 0, z: -9, zoom: 0.6 }, { label: 'Locks', x: 0, z: -4, zoom: 0.6 }, { label: 'Cores', x: 0, z: 1, zoom: 0.6 }, { label: 'Threads', x: 0, z: 5.5, zoom: 0.6 }];
+    const inst = { alive: true, views, codeApi, presets, reset, busy: () => running, skeleton, dispose() { inst.alive = false; stop(); } };
     return inst;
   }
 });

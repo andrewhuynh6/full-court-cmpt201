@@ -27,7 +27,7 @@ const Lab = (function () {
       const T = THREE;
       this.el = el;
       this.scene = new T.Scene();
-      this.camera = new T.PerspectiveCamera(45, 1, 0.1, 300);
+      this.camera = new T.OrthographicCamera(-10, 10, 10, -10, -400, 900);
       this.renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       el.appendChild(this.renderer.domElement);
@@ -40,7 +40,9 @@ const Lab = (function () {
       this.scene.add(this.root);
       this.frames = []; this.movers = new Set(); this.fx = [];
       this.orbit = { th: 0.5, ph: 1.0, r: 26, tx: 0, ty: 0, tz: 0 };
-      this.w = 0; this.h = 0; this.last = performance.now();
+      this.w = 0; this.h = 0; this.last = performance.now(); this.asp = 1.5;
+      this.userT = -1e9; this.tween = null; this.snapTh = null; this.fpt = null; this.followObj = null;
+      try { this.auto = localStorage.getItem('fc_autocam') !== '0'; } catch (e) { this.auto = true; }
       this.theme = '';
       this.grid = null;
       this.bindInput();
@@ -62,7 +64,16 @@ const Lab = (function () {
       this.theme = dark ? 'd' : 'l';
     }
     view(th, ph, r, tx = 0, ty = 0, tz = 0) { Object.assign(this.orbit, { th, ph, r, tx, ty, tz }); this.base = { th, ph, r, tx, ty, tz }; }
-    resetView() { if (this.base) Object.assign(this.orbit, this.base); }
+    resetView() { this.flyTo(this.base); }
+    setAuto(on) { this.auto = on; try { localStorage.setItem('fc_autocam', on ? '1' : '0'); } catch (e) { } }
+    focusAt(x, y, z, ms = 2400) { this.fpt = { x, y, z, until: performance.now() + ms }; }
+    // animate the orbit to another view {th,ph,r,tx,ty,tz}
+    flyTo(v, ms = 700) {
+      if (!v) return;
+      const f = Object.assign({}, this.orbit), t = Object.assign({}, f, v);
+      let d = t.th - f.th; d = Math.atan2(Math.sin(d), Math.cos(d)); t.th = f.th + d;
+      this.tween = { f, t, el: 0, dur: ms / 1000 }; this.snapTh = null; this.userT = performance.now();
+    }
     clear() {
       const dispose = o => {
         if (o.geometry) o.geometry.dispose();
@@ -70,7 +81,7 @@ const Lab = (function () {
       };
       this.root.traverse(dispose);
       this.root.clear();
-      this.frames = []; this.movers.clear(); this.fx = [];
+      this.frames = []; this.movers.clear(); this.fx = []; this.followObj = null; this.fpt = null;
     }
     add(o) { this.root.add(o); return o; }
     remove(o) {
@@ -121,14 +132,14 @@ const Lab = (function () {
     // A packet (envelope + small label) that flies along points at constant speed
     fly(pts, color, text, cb, speed = 15) {
       const T = THREE, P = pts.map(p => new T.Vector3(p.x, p.y, p.z));
-      const b = this.envelope(color); b.position.copy(P[0]); this.root.add(b);
+      const b = this.envelope(color); b.position.copy(P[0]); this.root.add(b); this.followObj = b;
       const lb = text ? this.label(text, { scale: 0.46 }) : null;
       let seg = 0, dist = 0, tot = 0;
       const lens = []; for (let i = 0; i < P.length - 1; i++) lens.push(P[i].distanceTo(P[i + 1]));
       this.fx.push(dt => {
         dist += speed * dt; tot += speed * dt;
         while (seg < lens.length && dist >= lens[seg]) { dist -= lens[seg]; seg++; }
-        if (seg >= lens.length) { this.remove(b); if (lb) this.remove(lb); if (cb) cb(); return true; }
+        if (seg >= lens.length) { if (this.followObj === b) { this.fpt = { x: b.position.x, y: 0, z: b.position.z, until: performance.now() + 1200 }; this.followObj = null; } this.remove(b); if (lb) this.remove(lb); if (cb) cb(); return true; }
         const A = P[seg], B = P[seg + 1];
         b.position.lerpVectors(A, B, dist / lens[seg]); b.position.y += Math.sin(tot * 1.6) * 0.1;
         b.rotation.y = Math.atan2(B.x - A.x, B.z - A.z) + Math.PI / 2 * 0; b.rotation.z = Math.sin(tot * 1.3) * 0.18;
@@ -312,23 +323,23 @@ const Lab = (function () {
     }
     bindInput() {
       const c = this.renderer.domElement, ptrs = new Map();
-      let pinch = 0;
+      let pinch = 0, moved = 0;
       c.style.touchAction = 'none';
-      c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); pinch = 0; });
+      c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); pinch = 0; moved = 0; this.userT = performance.now(); this.tween = null; this.snapTh = null; });
       c.addEventListener('pointermove', e => {
         const p = ptrs.get(e.pointerId); if (!p) return;
         const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
-        const o = this.orbit;
-        if (ptrs.size === 1) { o.th -= dx * 0.008; o.ph = Math.max(0.15, Math.min(1.5, o.ph - dy * 0.008)); }
+        const o = this.orbit; moved += Math.abs(dx) + Math.abs(dy); this.userT = performance.now();
+        if (ptrs.size === 1) { o.th -= dx * 0.008; o.ph = Math.max(0.2, Math.min(1.45, o.ph - dy * 0.008)); }
         else if (ptrs.size === 2) {
           const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
           if (pinch) o.r = Math.max(8, Math.min(60, o.r * pinch / d));
           pinch = d;
         }
       });
-      const up = e => { ptrs.delete(e.pointerId); pinch = 0; };
+      const up = e => { ptrs.delete(e.pointerId); pinch = 0; if (!ptrs.size && moved > 6) { const q = Math.PI / 4; this.snapTh = Math.round(this.orbit.th / q) * q; } };
       c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
-      c.addEventListener('wheel', e => { e.preventDefault(); this.orbit.r = Math.max(8, Math.min(60, this.orbit.r * (1 + Math.sign(e.deltaY) * 0.09))); }, { passive: false });
+      c.addEventListener('wheel', e => { e.preventDefault(); this.userT = performance.now(); this.tween = null; this.orbit.r = Math.max(8, Math.min(60, this.orbit.r * (1 + Math.sign(e.deltaY) * 0.09))); }, { passive: false });
       c.addEventListener('dblclick', () => this.resetView());
     }
     loop(now) {
@@ -336,17 +347,32 @@ const Lab = (function () {
       const dt = Math.max(0, Math.min(0.25, (now - this.last) / 1000)); this.last = now;
       if (!this.el.offsetParent) return;
       const cw = this.el.clientWidth, ch = this.el.clientHeight;
-      if (cw !== this.w || ch !== this.h) { this.w = cw; this.h = ch; this.renderer.setSize(cw, ch, false); this.renderer.domElement.style.width = cw + 'px'; this.renderer.domElement.style.height = ch + 'px'; this.camera.aspect = cw / Math.max(1, ch); this.camera.updateProjectionMatrix(); }
+      if (cw !== this.w || ch !== this.h) { this.w = cw; this.h = ch; this.renderer.setSize(cw, ch, false); this.renderer.domElement.style.width = cw + 'px'; this.renderer.domElement.style.height = ch + 'px'; this.asp = cw / Math.max(1, ch); }
       if (this.theme !== (this.isDark() ? 'd' : 'l')) this.makeGrid();
       const k = 1 - Math.pow(0.0008, dt);
       this.movers.forEach(o => { if (o.userData.to) o.position.lerp(o.userData.to, k); });
       const cur = this.fx; this.fx = [];            // effects started inside a callback land in the new list
       for (const f of cur) if (!f(dt)) this.fx.push(f);
       for (const f of this.frames) f(dt, now);
-      const o = this.orbit, asp = this.camera.aspect, fit = asp < 1.5 ? 1.5 / asp : 1;
-      const r = o.r * fit;
-      this.camera.position.set(o.tx + r * Math.sin(o.ph) * Math.sin(o.th), o.ty + r * Math.cos(o.ph), o.tz + r * Math.sin(o.ph) * Math.cos(o.th));
-      this.camera.lookAt(o.tx, o.ty, o.tz);
+      const o = this.orbit, ease = 1 - Math.pow(0.04, dt);
+      if (this.tween) {
+        const tw = this.tween; tw.el += dt; const u = Math.min(1, tw.el / tw.dur), e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+        for (const kx of ['th', 'ph', 'r', 'tx', 'ty', 'tz']) o[kx] = tw.f[kx] + (tw.t[kx] - tw.f[kx]) * e;
+        if (u >= 1) this.tween = null;
+      } else {
+        if (this.snapTh != null) { o.th += (this.snapTh - o.th) * ease; if (Math.abs(this.snapTh - o.th) < 0.002) { o.th = this.snapTh; this.snapTh = null; } }
+        if (this.auto && this.base && now - this.userT > 4500) {
+          let f = null; const fo = this.followObj;
+          if (fo && fo.parent) f = fo.position; else if (this.fpt && performance.now() < this.fpt.until) f = this.fpt;
+          const b = this.base;
+          o.tx += ((f ? f.x : b.tx) - o.tx) * ease * 0.6; o.ty += ((f ? 0.4 : b.ty) - o.ty) * ease * 0.6; o.tz += ((f ? f.z : b.tz) - o.tz) * ease * 0.6;
+          o.r += ((f ? b.r * 0.72 : b.r) - o.r) * ease * 0.6;
+        }
+      }
+      const asp = this.asp, fit = asp < 1.5 ? 1.5 / asp : 1, hh = o.r * 0.43 * fit, cam = this.camera;
+      cam.left = -hh * asp; cam.right = hh * asp; cam.top = hh; cam.bottom = -hh; cam.updateProjectionMatrix();
+      cam.position.set(o.tx + 160 * Math.sin(o.ph) * Math.sin(o.th), o.ty + 160 * Math.cos(o.ph), o.tz + 160 * Math.sin(o.ph) * Math.cos(o.th));
+      cam.lookAt(o.tx, o.ty, o.tz);
       this.renderer.render(this.scene, this.camera);
     }
   }
@@ -361,7 +387,8 @@ const Lab = (function () {
         <div class="lab-stage"><div class="lab-canvas" id="labCanvas"></div>
           <div class="lab-hud" id="labHud"></div>
           <div class="lab-say" id="labSay" hidden></div>
-          <button class="btn btn-secondary btn-sm lab-resetview" id="labRV">Reset view</button></div>
+          <button class="btn btn-secondary btn-sm lab-resetview" id="labRV">Reset view</button>
+          <div class="lab-views" id="labViews"></div></div>
         <div class="lab-side">
           <div class="panel lab-preset"><div class="lab-sec-title">Presets</div>
             <div class="lab-row"><select id="labPreset" class="lab-input"></select></div>
@@ -381,6 +408,7 @@ const Lab = (function () {
             <div class="lab-desc" id="labCHelp"></div>
           </div>
           <div class="panel lab-msgs"><div class="lab-sec-title">Messages</div><div id="labMsgs"></div></div>
+          <div class="panel"><div class="lab-sec-title">Sequence: who talks to whom (click a row to look there)</div><div class="lab-seq" id="labSeq"></div></div>
           <div class="panel"><div class="lab-code-hdr"><div class="lab-sec-title">C code (what you have called so far)</div>
             <button class="btn btn-secondary btn-sm" id="labCopy">Copy C skeleton</button></div>
             <div class="lab-code" id="labCode"><span class="lab-empty">Nothing yet. Press a button.</span></div></div>
@@ -402,8 +430,41 @@ const Lab = (function () {
       clearMsgs() { this.msgs = []; $('labMsgs').innerHTML = '<div class="lab-empty">Errors and hints show up here.</div>'; },
       hud(html) { $('labHud').innerHTML = html; },
       setCode(html) { $('labCode').innerHTML = html || '<span class="lab-empty">Nothing yet. Press a button.</span>'; },
-      esc
+      esc,
+      seq: makeSeq()
     };
+  }
+
+  // ── Sequence diagram (lanes + events) ─────────────────────────────
+  function makeSeq() {
+    const q = { lanes: [], ev: [], nid: 1, raf: 0 };
+    const draw = () => { if (q.raf) return; q.raf = setTimeout(() => { q.raf = 0; drawSeq(q); }, 30); };
+    q.api = {
+      lanes(a) { q.lanes = a.slice(); draw(); },
+      add(e) { e.id = q.nid++; q.ev.push(e); if (q.ev.length > 90) q.ev.shift(); draw(); return e.id; },
+      update(id, p) { const e = q.ev.find(x => x.id === id); if (e) { Object.assign(e, p); draw(); } },
+      clear() { q.ev = []; draw(); }
+    };
+    q.api._q = q;
+    return q.api;
+  }
+  function drawSeq(q) {
+    const el = document.getElementById('labSeq'); if (!el) return;
+    const L = q.lanes;
+    if (!L.length) { el.innerHTML = '<div class="lab-empty">Nothing yet.</div>'; return; }
+    const colW = Math.max(86, Math.min(132, 440 / L.length)), top = 34, rowH = 27, Wd = L.length * colW, H = top + q.ev.length * rowH + 12;
+    const lx = i => colW * i + colW / 2, cut = (t, n) => { t = String(t); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
+    let h = '<svg width="' + Wd + '" height="' + H + '" viewBox="0 0 ' + Wd + ' ' + H + '" class="sq"><defs><marker id="sqa" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" class="sq-head"/></marker></defs>';
+    L.forEach((n, i) => { h += '<line x1="' + lx(i) + '" y1="26" x2="' + lx(i) + '" y2="' + (H - 4) + '" class="sq-lane"/><text x="' + lx(i) + '" y="16" class="sq-name">' + esc(cut(n, Math.floor(colW / 7.5))) + '</text>'; });
+    q.ev.forEach((e, k) => {
+      const a = L.indexOf(e.from), b = L.indexOf(e.to), y = top + k * rowH + rowH / 2; if (a < 0 || b < 0) return;
+      const cls = 'sq-' + (e.kind || 'call');
+      h += '<g class="sqe ' + cls + '" data-k="' + k + '"><rect x="0" y="' + (y - rowH / 2) + '" width="' + Wd + '" height="' + rowH + '" class="sq-hit"/>';
+      if (a === b) h += '<circle cx="' + lx(a) + '" cy="' + y + '" r="4.5" class="sq-dot"/><text x="' + (lx(a) + 9) + '" y="' + (y + 4) + '" class="sq-t">' + esc(cut(e.text, 34)) + '</text>';
+      else { const x1 = lx(a) + (b > a ? 4 : -4), x2 = lx(b) + (b > a ? -4 : 4); h += '<line x1="' + x1 + '" y1="' + y + '" x2="' + x2 + '" y2="' + y + '" class="sq-arrow" marker-end="url(#sqa)"/><text x="' + ((x1 + x2) / 2) + '" y="' + (y - 5) + '" class="sq-t sq-mid">' + esc(cut(e.text, Math.floor(Math.abs(x2 - x1) / 6.2))) + '</text>'; }
+      h += '</g>';
+    });
+    el.innerHTML = h + '</svg>'; el._q = q; el.scrollTop = el.scrollHeight;
   }
 
   function say(t) { const el = document.getElementById('labSay'); if (!el) return; el.hidden = !t; el.innerHTML = t ? esc(t) : ''; }
@@ -488,6 +549,37 @@ const Lab = (function () {
     setTab('build');
   }
 
+  // ── View buttons ─────────────────────────────────────────────────
+  let viewSig = '';
+  function viewList() {
+    if (!world || !world.base) return [];
+    const b = world.base, base = [
+      { label: 'Overview', v: b }, { label: 'Top', v: Object.assign({}, b, { ph: 0.12 }) },
+      { label: 'Front', v: Object.assign({}, b, { th: 0, ph: 1.05 }) }, { label: 'Side', v: Object.assign({}, b, { th: Math.PI / 2, ph: 1.05 }) }];
+    const m = (inst && inst.views && inst.views()) || [];
+    return base.concat(m.map(x => ({ label: x.label, v: Object.assign({}, b, { tx: x.x, ty: 0.4, tz: x.z, r: b.r * (x.zoom || 0.5) }) })));
+  }
+  function updateViews(force) {
+    const el = $id('labViews'); if (!el || !world) return;
+    const list = viewList(), sg = list.map(x => x.label).join('|') + (world.auto ? '1' : '0');
+    if (!force && sg === viewSig) return; viewSig = sg;
+    el.innerHTML = '<button class="lv auto' + (world.auto ? ' on' : '') + '" data-auto="1" title="Camera follows the action">Auto camera: ' + (world.auto ? 'on' : 'off') + '</button>' + list.map((x, i) => '<button class="lv" data-v="' + i + '">' + esc(x.label) + '</button>').join('');
+    el._list = list;
+  }
+  function wireViews() {
+    $id('labViews').onclick = e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.auto) { world.setAuto(!world.auto); updateViews(true); return; }
+      const x = $id('labViews')._list[+b.dataset.v]; if (x) world.flyTo(x.v);
+    };
+    $id('labSeq').onclick = e => {
+      const g = e.target.closest('.sqe'); if (!g) return;
+      const q = $id('labSeq')._q, ev = q && q.ev[+g.dataset.k];
+      if (ev && ev.focus) world.flyTo(Object.assign({}, world.base, { tx: ev.focus.x, ty: 0.4, tz: ev.focus.z, r: world.base.r * 0.5 }));
+    };
+    setInterval(() => updateViews(false), 500);
+  }
+
   function open(id) {
     const mode = MODES.find(m => m.id === id) || MODES[0];
     stopScript();
@@ -502,6 +594,7 @@ const Lab = (function () {
     inst.reset();
     fillPresets();
     setupCode();
+    updateViews(true);
   }
 
   async function show() {
@@ -521,6 +614,7 @@ const Lab = (function () {
       $id('labCStep').onclick = () => { if (!cStarted) compileAndStart(false); else inst.codeApi.step(); };
       $id('labCEdit').onclick = () => { if (inst.codeApi) inst.codeApi.stop(); cStarted = false; showView(false); };
       document.getElementById('labRV').onclick = () => world && world.resetView();
+      wireViews();
       document.getElementById('labCopy').onclick = () => {
         const text = inst && inst.skeleton ? inst.skeleton() : '';
         const b = document.getElementById('labCopy');

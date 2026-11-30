@@ -26,7 +26,8 @@ Lab.register({
       return W.add(sp);
     }
     function reset() {
-      W.clear(); W.makeGrid(); W.view(0.42, 0.88, 22, 4.5, 0, 0);
+      W.clear(); W.makeGrid(); W.view(Math.PI / 4, 0.95, 26, 4.5, 0, 0);
+      ctx.seq.lanes(['process', 'kernel', 'disk']); ctx.seq.clear();
       files = []; ofds = []; fdt = [{ std: 'stdin' }, { std: 'stdout' }, { std: 'stderr' }]; code = []; inflight = 0; sig = ''; colorN = 0;
       W.rbox(5, 0.3, 10.4, 0x3b4557, -9, 0.15, 0, 0.12);
       W.server().position.set(-9, 0, -7);
@@ -193,9 +194,16 @@ Lab.register({
     function run(name, a) {
       const ln = { name, a: Object.assign({}, a), res: undefined };
       code.push(ln);
+      const brief = { open: 'open("' + a.path + '")', read: 'read(fd' + a.fd + ', ' + a.n + ')', write: 'write(fd' + a.fd + ', "' + String(a.text).slice(0, 6) + '")', lseek: 'lseek(fd' + a.fd + ', ' + a.off + ')', dup: 'dup(fd' + a.fd + ')', fsync: 'fsync(fd' + a.fd + ')', close: 'close(fd' + a.fd + ')' }[name] || name;
+      ctx.seq.add({ from: 'process', to: 'kernel', text: brief, kind: 'call', focus: { x: -9, z: 0 } });
+      W.focusAt(-3, 0, 0);
       let r; try { r = H[name](a); } catch (e) { r = E('EINVAL', String(e)); }
       if (r.err) { ln.res = '-1 ' + r.err; ctx.msg('<b>' + r.err + '</b>: ' + r.why, 'err'); }
       else { ln.res = r.ret; ln.data = r.data; if (r.note) ctx.msg(r.note, 'info'); }
+      if (!r.err && name === 'read' && r.ret) ctx.seq.add({ from: 'disk', to: 'kernel', text: r.ret + ' byte(s)', kind: 'pkt', focus: { x: 10, z: 0 } });
+      if (!r.err && name === 'fsync') ctx.seq.add({ from: 'kernel', to: 'disk', text: 'flush dirty bytes', kind: 'pkt', focus: { x: 10, z: 0 } });
+      if (!r.err && name === 'write' && a.fd > 2) ctx.seq.add({ from: 'kernel', to: 'kernel', text: 'cached (dirty)', kind: 'block', focus: { x: -3, z: 0 } });
+      ctx.seq.add({ from: 'kernel', to: 'process', text: r.err ? r.err : '→ ' + (r.data ? '"' + String(r.data).slice(0, 8) + '"' : r.ret), kind: r.err ? 'err' : 'ret', focus: { x: -9, z: 0 } });
       refresh();
     }
 
@@ -322,7 +330,8 @@ Lab.register({
     function skeleton() {
       return ['#include <fcntl.h>', '#include <unistd.h>', '', 'int main(void) {', '    char buf[64]; ssize_t n;', ...code.map(l => '    ' + lineText(l)), '    return 0;', '}'].join('\n');
     }
-    const inst = { alive: true, presets, reset, busy: () => inflight > 0, skeleton, dispose() { inst.alive = false; } };
+    const views = () => [{ label: 'Process', x: -9, z: 0, zoom: 0.55 }, { label: 'Kernel', x: -2.4, z: 0, zoom: 0.55 }, { label: 'Disk', x: 10, z: 0, zoom: 0.55 }];
+    const inst = { alive: true, views, presets, reset, busy: () => inflight > 0, skeleton, dispose() { inst.alive = false; } };
     return inst;
   }
 });

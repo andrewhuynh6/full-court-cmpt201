@@ -1,6 +1,6 @@
 // ── Visualize 3D: Sockets & network (socket/bind/listen/accept/connect/send/recv/close) ──
 Lab.register({
-  id: 'net', title: 'Sockets & network', icon: 'globe',
+  id: 'net', title: 'Sockets', icon: 'globe',
   make(ctx) {
     const W = ctx.world, esc = ctx.esc;
     const COL = { NEW: 0x94a3b8, BOUND: 0x3b82f6, LISTEN: 0x22c55e, CONNECTING: 0xeab308, ESTAB: 0xf97316, PEER_CLOSED: 0xa855f7, QUEUED: 0xeab308 };
@@ -12,8 +12,8 @@ Lab.register({
     const num = h => parseInt(h.slice(1), 16);
     function reset() {
       W.clear(); W.makeGrid();
-      W.view(0.45, 0.9, 21.5, 0, 0, -2.2);
-      procs = []; actors = []; code = []; inflight = 0; nClient = 0; sig = '';
+      W.view(Math.PI / 4, 0.95, 17, 0, 0, -1.5);
+      procs = []; actors = []; code = []; inflight = 0; nClient = 0; sig = ''; ctx.seq.clear();
       W.router();
       W.label('network', { pos: [0, 2.9, 0], scale: 0.72 });
       addProc('server'); addProc('client');
@@ -28,7 +28,7 @@ Lab.register({
       if (server) { p.models = [W.server(), W.server()]; }
       else { p.models = [W.laptop()]; }
       p.title = W.label(p.name + (server ? ' (process)' : ''), { scale: 0.72 });
-      procs.push(p);
+      procs.push(p); syncLanes();
       p.cable = W.rod(() => ({ x: p.x, y: 0.12, z: p.z }), () => ({ x: 0, y: 0.12, z: 0 }), 0x64748b, 0.1);
       addActor(p, 'main');
       layout();
@@ -40,9 +40,12 @@ Lab.register({
       a.body = W.worker(num(ACOL[cidx % 8]));
       a.lbl = W.label('', { scale: 0.6 });
       p.actors.push(a); actors.push(a);
+      if (idx > 0) ctx.seq.add({ from: p.name, to: p.name, text: 'pthread_create → ' + nm, kind: 'call', focus: { x: p.x, z: p.z } });
       layout();
       return a;
     }
+    const syncLanes = () => ctx.seq.lanes(procs.map(p => p.name));
+    const callShort = (name, a) => { const f = a.fd != null ? 'fd' + a.fd : ''; switch (name) { case 'bind': case 'connect': return name + '(' + f + ', :' + a.port + ')'; case 'listen': return 'listen(' + f + ', ' + a.backlog + ')'; case 'send': return 'send(' + f + ', "' + String(a.text).replace(/\n/g, '\\n').slice(0, 8) + '")'; case 'recv': return 'recv(' + f + ', ' + a.n + ')'; default: return name + '(' + f + ')'; } };
     const aName = a => (a.proc.kind === 'server' ? 'Server·' : a.proc.name + '·') + a.name;
 
     function layout() {
@@ -106,6 +109,7 @@ Lab.register({
     function packet(from, to, color, text, cb) {
       inflight++;
       const a = pos(from), b = pos(to);
+      ctx.seq.add({ from: from.proc.name, to: to.proc.name, text, kind: 'pkt', focus: { x: b.x, z: b.z } });
       W.fly([{ x: a.x, y: a.y + 1, z: a.z }, { x: a.x, y: 2.8, z: a.z }, { x: 0, y: 3.4, z: 0 }, { x: b.x, y: 2.8, z: b.z }, { x: b.x, y: b.y + 1, z: b.z }], color, text, () => { inflight--; if (cb) cb(); refresh(); });
     }
     function link(a, b) {
@@ -225,6 +229,7 @@ Lab.register({
 
     // ── executing a call ──
     function settle(ln, r) {
+      if (ln.ev) ctx.seq.update(ln.ev, r.err ? { kind: 'err', text: ln.evText + ' → ' + r.err } : { kind: 'call', text: ln.evText + ' → ' + (r.data ? '"' + String(r.data).slice(0, 8) + '"' : r.ret) });
       if (r.err) { ln.res = '-1 ' + r.err; ctx.msg((ln.line ? 'Line ' + ln.line + ': ' : '') + '<b>' + r.err + '</b>: ' + r.why, 'err'); if (ln.line && prog) prog.errLines.add(ln.line); }
       else {
         ln.res = r.ret; ln.data = r.data; if (r.note) ctx.msg(r.note, 'info');
@@ -235,9 +240,12 @@ Lab.register({
       if (ac.blocked) { ctx.msg('<b>' + esc(aName(ac)) + '</b> is stuck in <code>' + ac.blocked.name + '()</code>. A blocked thread can do nothing else. That is why servers use one thread per client, or epoll.', 'err'); return; }
       const ln = { ac, name, a: Object.assign({}, a), res: undefined, bind, line };
       code.push(ln);
+      ln.evText = (ac.proc.kind === 'server' && ac.proc.actors.length > 1 ? ac.name + ' ' : '') + callShort(name, a);
+      ln.ev = ctx.seq.add({ from: ac.proc.name, to: ac.proc.name, text: ln.evText, kind: 'call', focus: { x: ac.proc.x, z: ac.proc.z } });
+      W.focusAt(ac.proc.x, 0, ac.proc.z);
       let r;
       try { r = H[name](ac, a); } catch (e) { r = E('EINVAL', String(e)); }
-      if (r.block) { ac.blocked = Object.assign({ name, ln }, r.block); ln.res = 'blocked'; }
+      if (r.block) { ac.blocked = Object.assign({ name, ln }, r.block); ln.res = 'blocked'; ctx.seq.update(ln.ev, { kind: 'block', text: ln.evText + ' ⏸ blocks' }); }
       else settle(ln, r);
       pump();
     }
@@ -624,7 +632,8 @@ send(t, "x");        // not connected
       errorLines() { return prog ? [...prog.errLines] : []; }
     };
 
-    const inst = { alive: true, codeApi, presets, reset, busy: () => inflight > 0, skeleton, dispose() { inst.alive = false; } };
+    const views = () => procs.map(p => ({ label: p.name, x: p.x, z: p.z, zoom: 0.55 }));
+    const inst = { alive: true, views, codeApi, presets, reset, busy: () => inflight > 0, skeleton, dispose() { inst.alive = false; } };
     return inst;
   }
 });
