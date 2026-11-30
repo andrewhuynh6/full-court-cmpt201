@@ -3,7 +3,8 @@
 // make(ctx) returns {reset(), presets:[{id,name,steps:()=>[{say,do,wait}]}], busy(), skeleton(), dispose()}.
 const Lab = (function () {
   const MODES = [];
-  let threeP = null, world = null, inst = null, ctx = null, curId = null, script = null;
+  let threeP = null, world = null, inst = null, ctx = null, curId = null, script = null, tab = 'build', cView = null, cStarted = false;
+  const codeText = {};
 
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -369,7 +370,16 @@ const Lab = (function () {
               <button class="btn btn-secondary btn-sm" id="labStop">Stop</button>
               <button class="btn btn-secondary btn-sm" id="labReset">Clear scene</button></div>
             <div class="lab-desc" id="labDesc"></div></div>
+          <div class="lab-tabs2" id="labTabs2"><button data-t="build" class="on">Build with buttons</button><button data-t="code" id="labCodeTab">Type code</button></div>
           <div class="panel" id="labBuild"></div>
+          <div class="panel" id="labEditor" hidden>
+            <div class="lab-row"><div class="lab-sec-title" style="margin:0">Type code, watch it run</div><select id="labEx" class="lab-input"></select></div>
+            <textarea id="labTA" class="lab-ta" spellcheck="false" rows="14" autocapitalize="off" autocomplete="off"></textarea>
+            <div id="labView" class="lab-view" hidden></div>
+            <div class="lab-row"><button class="btn btn-primary btn-sm" id="labCRun">Run</button><button class="btn btn-secondary btn-sm" id="labCStep">Step</button><button class="btn btn-secondary btn-sm" id="labCEdit">Edit</button></div>
+            <div id="labCErr"></div>
+            <div class="lab-desc" id="labCHelp"></div>
+          </div>
           <div class="panel lab-msgs"><div class="lab-sec-title">Messages</div><div id="labMsgs"></div></div>
           <div class="panel"><div class="lab-code-hdr"><div class="lab-sec-title">C code (what you have called so far)</div>
             <button class="btn btn-secondary btn-sm" id="labCopy">Copy C skeleton</button></div>
@@ -412,7 +422,7 @@ const Lab = (function () {
 
   function startScript(auto) {
     const ps = inst.presets || []; if (!ps.length) return;
-    stopScript();
+    stopScript(); if (inst.codeApi) inst.codeApi.stop();
     const p = ps[+document.getElementById('labPreset').value || 0];
     inst.reset(); ctx.clearMsgs();
     script = { steps: p.steps(), i: 0, timer: null, auto };
@@ -433,9 +443,55 @@ const Lab = (function () {
     script.timer = setTimeout(runNext, st.wait || 1100);
   }
 
+
+  // ── Code tab ─────────────────────────────────────────────────────
+  const $id = id => document.getElementById(id);
+  function setTab(t) {
+    tab = t;
+    $id('labBuild').hidden = t !== 'build'; $id('labEditor').hidden = t !== 'code';
+    document.querySelectorAll('#labTabs2 button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  }
+  function showView(on) {
+    $id('labTA').hidden = on; $id('labView').hidden = !on;
+    if (cView) { clearInterval(cView); cView = null; }
+    if (on) { renderView(); cView = setInterval(renderView, 180); }
+  }
+  function renderView() {
+    const api = inst && inst.codeApi; if (!api) return;
+    const lines = $id('labTA').value.split('\n'), marks = api.marks() || [], bad = (api.errorLines && api.errorLines()) || [];
+    $id('labView').innerHTML = lines.map((t, i) => {
+      const n = i + 1, m = marks.filter(x => x.line === n), isBad = bad.includes(n);
+      const com = t.indexOf('//'), body = com >= 0 ? esc(t.slice(0, com)) + '<span class="cc">' + esc(t.slice(com)) + '</span>' : esc(t);
+      return '<div class="cl' + (m.length ? ' hit' : '') + (m.some(x => x.blocked) ? ' blk' : '') + (isBad ? ' bad' : '') + '"' + (m.length ? ' style="--c:' + m[0].color + '"' : '') + '><span class="cn">' + n + '</span><code>' + (body || ' ') + '</code>' + m.map(x => '<span class="ctag" style="background:' + x.color + '">' + esc(x.label) + (x.blocked ? ' ⏸' : '') + '</span>').join('') + '</div>';
+    }).join('');
+  }
+  function showErrors(errs) {
+    $id('labCErr').innerHTML = (errs || []).map(e => '<div class="lab-m err">Line ' + e.line + ': ' + esc(e.msg) + '</div>').join('');
+  }
+  function compileAndStart(auto) {
+    const api = inst && inst.codeApi; if (!api) return;
+    stopScript(); codeText[curId] = $id('labTA').value;
+    const r = api.compile($id('labTA').value);
+    showErrors(r.errors); (r.notes || []).forEach(n => ctx.msg(esc(n), 'warn'));
+    if (r.errors.length) { showView(false); return; }
+    ctx.clearMsgs(); cStarted = true; showView(true); api.start(auto); if (!auto) api.step();
+  }
+  function setupCode() {
+    const api = inst.codeApi, tabBtn = $id('labCodeTab');
+    cStarted = false; showView(false); showErrors([]);
+    tabBtn.hidden = !api;
+    if (!api) { setTab('build'); return; }
+    const ex = $id('labEx');
+    ex.innerHTML = api.samples.map((s, i) => '<option value="' + i + '">' + esc(s.name) + '</option>').join('');
+    $id('labTA').value = codeText[curId] != null ? codeText[curId] : api.samples[0].code;
+    $id('labCHelp').innerHTML = api.help;
+    setTab('build');
+  }
+
   function open(id) {
     const mode = MODES.find(m => m.id === id) || MODES[0];
     stopScript();
+    if (inst && inst.codeApi && inst.codeApi.stop) inst.codeApi.stop();
     if (inst && inst.dispose) inst.dispose();
     curId = mode.id;
     document.querySelectorAll('#labTabs .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === curId));
@@ -445,6 +501,7 @@ const Lab = (function () {
     ctx.clearMsgs();
     inst.reset();
     fillPresets();
+    setupCode();
   }
 
   async function show() {
@@ -457,6 +514,12 @@ const Lab = (function () {
       document.getElementById('labStop').onclick = () => { stopScript(); };
       document.getElementById('labReset').onclick = () => { stopScript(); ctx.clearMsgs(); inst.reset(); };
       document.getElementById('labPreset').onchange = () => { stopScript(); updateDesc(); };
+      document.querySelectorAll('#labTabs2 button').forEach(b => b.onclick = () => setTab(b.dataset.t));
+      $id('labEx').onchange = e => { const api = inst.codeApi; $id('labTA').value = api.samples[+e.target.value].code; codeText[curId] = $id('labTA').value; if (cStarted) { api.stop(); cStarted = false; showView(false); } showErrors([]); };
+      $id('labTA').oninput = () => { codeText[curId] = $id('labTA').value; };
+      $id('labCRun').onclick = () => { if (cStarted) inst.codeApi.stop(); compileAndStart(true); };
+      $id('labCStep').onclick = () => { if (!cStarted) compileAndStart(false); else inst.codeApi.step(); };
+      $id('labCEdit').onclick = () => { if (inst.codeApi) inst.codeApi.stop(); cStarted = false; showView(false); };
       document.getElementById('labRV').onclick = () => world && world.resetView();
       document.getElementById('labCopy').onclick = () => {
         const text = inst && inst.skeleton ? inst.skeleton() : '';

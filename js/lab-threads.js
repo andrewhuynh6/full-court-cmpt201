@@ -345,7 +345,149 @@ Lab.register({
       resetRun(); build(); ui();
     }
     function skeleton() { return '#include <pthread.h>\n#include <stdio.h>\n\n' + code(); }
-    const inst = { alive: true, presets, reset, busy: () => running, skeleton, dispose() { inst.alive = false; stop(); } };
+    // ── Type code (C-lite pthreads) ──
+    const SAMPLES = [
+      { name: 'Race: two threads, counter++', code: `int counter = 0;
+
+void *worker1(void *arg) {
+  for (int i = 0; i < 2; i++) {
+    counter++;
+  }
+  return NULL;
+}
+
+void *worker2(void *arg) {
+  for (int i = 0; i < 2; i++) {
+    counter++;
+  }
+  return NULL;
+}
+` },
+      { name: 'Fixed with a mutex', code: `int counter = 0;
+pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER;
+
+void *worker1(void *arg) {
+  for (int i = 0; i < 2; i++) {
+    pthread_mutex_lock(&m);
+    counter++;
+    pthread_mutex_unlock(&m);
+  }
+  return NULL;
+}
+
+void *worker2(void *arg) {
+  for (int i = 0; i < 2; i++) {
+    pthread_mutex_lock(&m);
+    counter++;
+    pthread_mutex_unlock(&m);
+  }
+  return NULL;
+}
+` },
+      { name: 'Deadlock: opposite lock order', code: `int counter = 0;
+pthread_mutex_t a = PTHREAD_MUTEX_INITIALIZER;
+pthread_mutex_t b = PTHREAD_MUTEX_INITIALIZER;
+
+void *t1(void *arg) {
+  pthread_mutex_lock(&a);
+  pthread_mutex_lock(&b);
+  counter++;
+  pthread_mutex_unlock(&b);
+  pthread_mutex_unlock(&a);
+  return NULL;
+}
+
+void *t2(void *arg) {
+  pthread_mutex_lock(&b);   // opposite order!
+  pthread_mutex_lock(&a);
+  counter++;
+  pthread_mutex_unlock(&a);
+  pthread_mutex_unlock(&b);
+  return NULL;
+}
+` },
+      { name: 'Comment style: // thread T1', code: `pthread_mutex_t m;
+
+// thread T1
+pthread_mutex_lock(&m);
+counter++;
+counter++;
+pthread_mutex_unlock(&m);
+
+// thread T2
+pthread_mutex_lock(&m);
+counter++;
+pthread_mutex_unlock(&m);
+
+// thread T3
+counter++;          // no lock: data race with the others
+` }
+    ];
+    const HELP = 'Each thread is a function <code>void *name(void *arg) { ... }</code> (or a <code>// thread T1</code> comment block). Supported: <code>counter++</code> (shown as load, add, store), <code>pthread_mutex_lock(&amp;m)</code>, <code>pthread_mutex_unlock(&amp;m)</code>, declarations like <code>pthread_mutex_t m;</code>, and simple <code>for (int i = 0; i &lt; 3; i++) { ... }</code>. <b>Run</b> picks a random interleaving each time; run it again to see a different one. Not a real compiler.';
+    let cpending = null, cstop = false;
+    function parseT(text) {
+      const errors = [], notes = [], secs = [], names = [], blocks = [];
+      let cur = null, inMain = false, mainDepth = 0;
+      const lines = text.split('\n');
+      const mIdx = (nm, n) => { const i = names.indexOf(nm); if (i < 0) errors.push({ line: n, msg: 'mutex "' + nm + '" is not declared. Add: pthread_mutex_t ' + nm + ' = PTHREAD_MUTEX_INITIALIZER;' }); return i; };
+      lines.forEach((raw, i) => {
+        const n = i + 1;
+        const h = raw.match(/^\s*\/\/\s*thread\b\s*[A-Za-z]*\s*(\d+)?/i);
+        if (h) { cur = { label: 'T' + (h[1] || secs.length + 1), ops: [] }; secs.push(cur); blocks.length = 0; return; }
+        const t = raw.replace(/\/\/.*$/, '').trim(); if (!t) return;
+        if (inMain) { mainDepth += (t.match(/\{/g) || []).length - (t.match(/\}/g) || []).length; if (mainDepth <= 0) inMain = false; return; }
+        const decl = t.match(/^(?:static\s+)?pthread_mutex_t\s+([^;]+);?$/);
+        if (decl) { decl[1].split(',').forEach(d => { const nm = d.split('=')[0].replace(/[*&\s]/g, ''); if (nm && !names.includes(nm)) names.push(nm); }); return; }
+        if (/^int\s+main\s*\(/.test(t)) { inMain = true; mainDepth = (t.match(/\{/g) || []).length - (t.match(/\}/g) || []).length; if (mainDepth <= 0 && /\{/.test(t) === false) mainDepth = 0; return; }
+        const fn = t.match(/^(?:static\s+)?void\s*\*\s*(\w+)\s*\(/);
+        if (fn) { cur = { label: fn[1], ops: [], isFn: true }; secs.push(cur); blocks.length = 0; if (/\{/.test(t)) blocks.push({ type: 'func' }); return; }
+        const fm = t.match(/^for\s*\(.*?<\s*(\d+)\s*;.*\)\s*\{?\s*$/);
+        if (fm) { blocks.push({ type: 'for', count: +fm[1], start: cur ? cur.ops.length : 0 }); return; }
+        if (t === '{') { blocks.push({ type: blocks.length ? 'other' : 'func' }); return; }
+        if (t === '}' || /^\}\s*;?$/.test(t)) {
+          const b = blocks.pop();
+          if (b && b.type === 'for' && cur) { const body = cur.ops.slice(b.start); for (let k = 1; k < b.count; k++) body.forEach(o => cur.ops.push(Object.assign({}, o))); }
+          if (b && b.type === 'func' && cur && cur.isFn) cur = null;
+          return;
+        }
+        if (/^(return\b|#include|int\s|long\s|char\s|printf|sleep|usleep|pthread_create|pthread_join|pthread_t|else\b)/.test(t)) return;
+        const lk = t.match(/^pthread_mutex_(lock|unlock)\s*\(\s*&?\s*(\w+)\s*\)\s*;?$/);
+        const inc = t.match(/^(?:\+\+\s*(\w+)|(\w+)\s*(?:\+\+|\+=\s*1))\s*;?$/);
+        if (!lk && !inc) { notes.push('Line ' + n + ' ignored: ' + t); return; }
+        if (!cur) { errors.push({ line: n, msg: 'This line is outside any thread. Put it inside a function like void *worker(void *arg) { ... } or under a "// thread T1" comment.' }); return; }
+        if (lk) { const m = mIdx(lk[2], n); if (m >= 0) cur.ops.push({ k: lk[1], m, line: n }); }
+        else cur.ops.push({ k: 'load', line: n }, { k: 'add', line: n }, { k: 'store', line: n });
+      });
+      const real = secs.filter(s => s.ops.length);
+      if (!real.length && !errors.length) errors.push({ line: 1, msg: 'No thread found. Write a function like void *worker(void *arg) { counter++; return NULL; }' });
+      if (real.length > 6) errors.push({ line: 1, msg: 'At most 6 threads are supported.' });
+      if (names.length > 4) errors.push({ line: 1, msg: 'At most 4 mutexes are supported.' });
+      return { errors, notes, secs: real, names };
+    }
+    const codeApi = {
+      samples: SAMPLES, help: HELP,
+      compile(text) { const r = parseT(text); cpending = r.errors.length ? null : r; return { errors: r.errors, notes: r.notes }; },
+      start(auto) {
+        stop(); cstop = false;
+        S = mkS(); selT = 0;
+        S.mx = cpending.names.map(nm => ({ name: nm, owner: null, waiters: [] }));
+        S.th = cpending.secs.map((sec, i) => { const t = mkT(i); t.prog = sec.ops; t.label = sec.label; return t; });
+        resetRun(); build(); ui();
+        lint().filter(x => x[0] !== 'ok').forEach(([k, t]) => ctx.msg(t, k === 'err' ? 'err' : 'warn'));
+        if (auto) start();
+      },
+      step() { if (cstop) return; const r = readyList(S); if (!r.length) { afterEvents([]); return; } stepIdx(S.th.indexOf(r[Math.random() * r.length | 0])); },
+      stop() { cstop = true; stop(); },
+      marks() {
+        if (!S || !S.th) return [];
+        const out = [];
+        S.th.forEach((t, i) => { if (t.label == null || t.st === 'done' || t.pc >= t.prog.length) return; const op = t.prog[t.pc]; if (op && op.line) out.push({ line: op.line, color: HEX[i % 6], label: 'T' + (i + 1) + (t.label !== 'T' + (i + 1) ? ' ' + t.label : ''), blocked: t.st === 'blocked' }); });
+        return out;
+      },
+      errorLines() { return []; }
+    };
+
+    const inst = { alive: true, codeApi, presets, reset, busy: () => running, skeleton, dispose() { inst.alive = false; stop(); } };
     return inst;
   }
 });

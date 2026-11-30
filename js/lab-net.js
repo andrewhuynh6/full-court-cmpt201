@@ -5,7 +5,7 @@ Lab.register({
     const W = ctx.world, esc = ctx.esc;
     const COL = { NEW: 0x94a3b8, BOUND: 0x3b82f6, LISTEN: 0x22c55e, CONNECTING: 0xeab308, ESTAB: 0xf97316, PEER_CLOSED: 0xa855f7, QUEUED: 0xeab308 };
     const ACOL = ['#38bdf8', '#f472b6', '#facc15', '#4ade80', '#c084fc', '#fb923c', '#22d3ee', '#f87171'];
-    let procs, actors, code, sel, inflight, nClient, sig;
+    let procs, actors, code, sel, inflight, nClient, sig, progVars = null;
     const form = { port: 8080, backlog: 2, text: 'hello', n: 64 };
 
     // ── scene objects ──
@@ -225,12 +225,15 @@ Lab.register({
 
     // ── executing a call ──
     function settle(ln, r) {
-      if (r.err) { ln.res = '-1 ' + r.err; ctx.msg('<b>' + r.err + '</b>: ' + r.why, 'err'); }
-      else { ln.res = r.ret; ln.data = r.data; if (r.note) ctx.msg(r.note, 'info'); }
+      if (r.err) { ln.res = '-1 ' + r.err; ctx.msg((ln.line ? 'Line ' + ln.line + ': ' : '') + '<b>' + r.err + '</b>: ' + r.why, 'err'); if (ln.line && prog) prog.errLines.add(ln.line); }
+      else {
+        ln.res = r.ret; ln.data = r.data; if (r.note) ctx.msg(r.note, 'info');
+        if (ln.bind && prog && typeof r.ret === 'number') (prog.vars[ln.bind.proc] || (prog.vars[ln.bind.proc] = {}))[ln.bind.name] = r.ret;
+      }
     }
-    function run(ac, name, a) {
+    function run(ac, name, a, bind, line) {
       if (ac.blocked) { ctx.msg('<b>' + esc(aName(ac)) + '</b> is stuck in <code>' + ac.blocked.name + '()</code>. A blocked thread can do nothing else. That is why servers use one thread per client, or epoll.', 'err'); return; }
-      const ln = { ac, name, a: Object.assign({}, a), res: undefined };
+      const ln = { ac, name, a: Object.assign({}, a), res: undefined, bind, line };
       code.push(ln);
       let r;
       try { r = H[name](ac, a); } catch (e) { r = E('EINVAL', String(e)); }
@@ -420,7 +423,208 @@ Lab.register({
       return out.join('\n');
     }
 
-    const inst = { alive: true, presets, reset, busy: () => inflight > 0, skeleton, dispose() { inst.alive = false; } };
+    // ── Type code (C-lite) ──
+    const SAMPLES = [
+      { name: 'Echo: server + one client', code: `// server
+int s = socket(AF_INET, SOCK_STREAM, 0);
+bind(s, 8080);
+listen(s, 5);
+int c = accept(s, NULL, NULL);
+recv(c, 64);
+send(c, "echo!");
+close(c);
+
+// client 1
+int fd = socket(AF_INET, SOCK_STREAM, 0);
+connect(fd, 8080);
+send(fd, "hello");
+recv(fd, 64);
+close(fd);
+` },
+      { name: 'Thread per client', code: `// server
+int s = socket(AF_INET, SOCK_STREAM, 0);
+bind(s, 8080);
+listen(s, 5);
+int c1 = accept(s);
+pthread_create(&t1, NULL, worker, NULL);
+int c2 = accept(s);
+pthread_create(&t2, NULL, worker, NULL);
+
+// thread T1
+recv(c1, 64);
+send(c1, "ack 1");
+
+// thread T2
+recv(c2, 64);
+send(c2, "ack 2");
+
+// client 1
+int a = socket(AF_INET, SOCK_STREAM, 0);
+connect(a, 8080);
+send(a, "hi from 1");
+recv(a, 64);
+
+// client 2
+int b = socket(AF_INET, SOCK_STREAM, 0);
+connect(b, 8080);
+send(b, "hi from 2");
+recv(b, 64);
+` },
+      { name: 'Bug: one thread, two clients', code: `// server
+int s = socket(AF_INET, SOCK_STREAM, 0);
+bind(s, 8080);
+listen(s, 5);
+int c1 = accept(s);
+recv(c1, 64);        // client 1 never sends: stuck here
+int c2 = accept(s);  // never reached
+
+// client 1
+int a = socket(AF_INET, SOCK_STREAM, 0);
+connect(a, 8080);
+
+// client 2
+int b = socket(AF_INET, SOCK_STREAM, 0);
+connect(b, 8080);
+send(b, "hello?");
+` },
+      { name: 'Mistakes: wrong order', code: `// client 1
+int fd = socket(AF_INET, SOCK_STREAM, 0);
+connect(fd, 8080);   // no server yet
+
+// server
+int s = socket(AF_INET, SOCK_STREAM, 0);
+listen(s, 5);        // forgot bind
+bind(s, 8080);
+accept(s);           // bound, but not listening
+int t = socket(AF_INET, SOCK_STREAM, 0);
+bind(t, 8080);       // port already used
+send(t, "x");        // not connected
+` }
+    ];
+    const HELP = 'Start each block with <code>// server</code>, <code>// client 2</code> or <code>// thread T1</code> (who runs it). Blocks run top to bottom; when one blocks, the next runnable block continues. Supported: <code>socket bind listen accept connect send recv close pthread_create</code>, variables like <code>int c = accept(s);</code>, and simple <code>for (int i = 0; i < 3; i++) { ... }</code>. Not a real compiler: no pointers, structs or your own functions.';
+    let pending = null, prog = null;
+    function splitArgs(s) {
+      const out = []; let cur = '', q = false, d = 0;
+      for (const ch of s) {
+        if (ch === '"') q = !q;
+        if (!q) { if (ch === '(') d++; if (ch === ')') d--; if (ch === ',' && d === 0) { out.push(cur.trim()); cur = ''; continue; } }
+        cur += ch;
+      }
+      if (cur.trim()) out.push(cur.trim());
+      return out;
+    }
+    const FN = new Set(['socket', 'bind', 'listen', 'accept', 'connect', 'send', 'recv', 'close']);
+    const IGN = /^(return\b|#include|int\s+main|void\s*\*?\s*\w+\s*\(|char\b|struct\b|pthread_join|printf|sleep|usleep|else\b)/;
+    function parse(text) {
+      const lines = text.split('\n'), errors = [], notes = [], secs = [], loops = []; let cur = null;
+      const section = (kind, idx, n) => {
+        let s = secs.find(x => x.kind === kind && x.idx === idx);
+        if (!s) { s = { kind, idx, stmts: [], pc: 0, label: kind === 'server' ? 'S' : kind === 'client' ? 'C' + idx : 'T' + idx }; secs.push(s); }
+        cur = s;
+      };
+      lines.forEach((raw, i) => {
+        const n = i + 1;
+        const h = raw.match(/^\s*\/\/\s*(server|client|thread)\b\s*[A-Za-z]*\s*(\d+)?/i);
+        if (h) { const k = h[1].toLowerCase(); section(k, k === 'server' ? 0 : (+h[2] || 1), n); loops.length = 0; return; }
+        const t = raw.replace(/\/\/.*$/, '').trim(); if (!t) return;
+        const fm = t.match(/^for\s*\(.*?<\s*(\d+)\s*;.*\)\s*\{?\s*$/);
+        if (fm) { loops.push({ count: +fm[1], start: cur ? cur.stmts.length : 0 }); return; }
+        if (t === '}') { if (loops.length && cur) { const L = loops.pop(), body = cur.stmts.slice(L.start); for (let k = 1; k < L.count; k++) body.forEach(b => cur.stmts.push(Object.assign({}, b))); } return; }
+        if (t === '{' || IGN.test(t)) return;
+        const m = t.match(/^(?:(?:int|ssize_t|long)\s+)?(?:(\w+)\s*=\s*)?(\w+)\s*\((.*)\)\s*;?$/);
+        if (!m) { notes.push('Line ' + n + ' ignored (not a function call): ' + t); return; }
+        const fn = m[2];
+        if (!cur) { errors.push({ line: n, msg: 'Start with a comment like "// server" or "// client 1" so I know who runs this line.' }); return; }
+        if (fn === 'pthread_create') { cur.stmts.push({ n, fn: 'spawn', args: [], bind: null }); return; }
+        if (!FN.has(fn)) { errors.push({ line: n, msg: '"' + fn + '" is not supported here. Supported: socket, bind, listen, accept, connect, send, recv, close, pthread_create.' }); return; }
+        cur.stmts.push({ n, fn, args: splitArgs(m[3]), bind: m[1] || null });
+      });
+      if (!secs.length && !errors.length) errors.push({ line: 1, msg: 'Nothing to run. Start with "// server" and add some calls.' });
+      return { errors, notes, secs };
+    }
+    function spawn(p, by) {
+      if (p.actors.length >= 6) return null;
+      const a = addActor(p, 'T' + p.actors.length);
+      code.push({ ac: by || p.actors[0], name: 'thread', a: { k: p.actors.length - 1 }, res: undefined }); sel = a;
+      return a;
+    }
+    function actorOf(sec) {
+      if (sec.kind === 'server') return actors.find(a => a.id === 'S0');
+      if (sec.kind === 'client') return actors.find(a => a.id === 'C' + sec.idx);
+      return actors.find(a => a.id === 'S' + sec.idx);
+    }
+    const numIn = s => { const m = String(s == null ? '' : s).match(/\d+/); return m ? +m[0] : null; };
+    function exec(sec, ac) {
+      const st = sec.stmts[sec.pc++], vars = prog.vars[ac.proc.id] || (prog.vars[ac.proc.id] = {});
+      if (st.fn === 'spawn') { spawn(ac.proc, ac); refresh(true); return; }
+      const val = tok => tok == null ? undefined : /^-?\d+$/.test(tok) ? +tok : vars[tok];
+      let fd = null;
+      if (st.fn !== 'socket') {
+        fd = val(st.args[0]);
+        if (fd == null) { prog.errLines.add(st.n); ctx.msg('Line ' + st.n + ': <code>' + esc(st.args[0] || '?') + '</code> has no value yet. Assign it first, e.g. <code>int s = socket(...)</code> or <code>int c = accept(s)</code>.', 'err'); return; }
+      }
+      const a = { fd, port: numIn(st.args[1]) || 8080, backlog: numIn(st.args[1]) || 5, text: 'x', n: 64 };
+      if (st.fn === 'send') { const m = String(st.args[1] || '').match(/^"(.*)"$/); a.text = m ? m[1].replace(/\\n/g, '\n') : (st.args[1] || 'x'); }
+      if (st.fn === 'recv') a.n = /^\d+$/.test(st.args[1] || '') ? +st.args[1] : (numIn(st.args[2]) || 64);
+      ac.selFd = fd; sel = ac;
+      run(ac, st.fn, a, st.bind ? { proc: ac.proc.id, name: st.bind } : null, st.n);
+    }
+    function stepOnce() {
+      if (!prog || prog.stopped) return 'done';
+      for (const sec of prog.secs) {
+        if (sec.pc >= sec.stmts.length) continue;
+        const ac = actorOf(sec); if (!ac || ac.blocked) continue;
+        exec(sec, ac); return 'ran';
+      }
+      if (inflight > 0) return 'wait';
+      const left = prog.secs.filter(s => s.pc < s.stmts.length);
+      if (actors.some(a => a.blocked)) return 'stuck';
+      return left.length ? 'unspawned' : 'done';
+    }
+    function finish(r) {
+      prog.done = true;
+      if (r === 'stuck') ctx.msg('<b>Stuck</b>: ' + actors.filter(a => a.blocked).map(a => esc(aName(a)) + ' is stuck in ' + a.blocked.name + '()').join(', ') + '. Nobody can make progress.', 'err');
+      else if (r === 'unspawned') ctx.msg('Some <code>// thread</code> blocks never ran because no <code>pthread_create()</code> started them.', 'warn');
+      else ctx.msg('Program finished. Edit the code and run again, or switch to <b>Build with buttons</b> to continue from this state.', 'ok');
+      refresh(true);
+    }
+    function loop() {
+      if (!prog || prog.stopped || !prog.auto) return;
+      if (inflight > 0) { prog.timer = setTimeout(loop, 150); return; }
+      const r = stepOnce();
+      if (r === 'ran') prog.timer = setTimeout(loop, 750);
+      else if (r === 'wait') prog.timer = setTimeout(loop, 150);
+      else finish(r);
+    }
+    const codeApi = {
+      samples: SAMPLES, help: HELP,
+      compile(text) { const r = parse(text); pending = r.errors.length ? null : r; return { errors: r.errors, notes: r.notes }; },
+      start(auto) {
+        codeApi.stop(); reset();
+        const maxC = Math.max(1, ...pending.secs.filter(s => s.kind === 'client').map(s => s.idx));
+        while (nClient < maxC && procs.length < 6) addProc('client');
+        const hasSpawn = pending.secs.some(s => s.stmts.some(x => x.fn === 'spawn'));
+        if (!hasSpawn) pending.secs.filter(s => s.kind === 'thread').forEach(s => { while (procs[0].actors.length <= s.idx) spawn(procs[0]); });
+        sel = actors[0]; refresh(true);
+        prog = { secs: pending.secs, vars: {}, errLines: new Set(), auto: !!auto, stopped: false, timer: null };
+        if (auto) loop();
+      },
+      step() { if (!prog || prog.stopped || prog.done) return; const r = stepOnce(); if (r === 'stuck' || r === 'done' || r === 'unspawned') finish(r); },
+      stop() { if (prog) { prog.stopped = true; if (prog.timer) clearTimeout(prog.timer); } },
+      marks() {
+        if (!prog) return [];
+        const out = [];
+        prog.secs.forEach(sec => {
+          const ac = actorOf(sec), bl = !!(ac && ac.blocked);
+          const st = bl ? sec.stmts[sec.pc - 1] : sec.stmts[sec.pc];
+          if (st) out.push({ line: st.n, color: ACOL[(ac ? ac.cidx : 0) % 8], label: sec.label, blocked: bl });
+        });
+        return out;
+      },
+      errorLines() { return prog ? [...prog.errLines] : []; }
+    };
+
+    const inst = { alive: true, codeApi, presets, reset, busy: () => inflight > 0, skeleton, dispose() { inst.alive = false; } };
     return inst;
   }
 });
