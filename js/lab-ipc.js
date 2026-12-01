@@ -57,7 +57,7 @@ Lab.register({
         shm.cells.push({ v: '', m, g });
       }
       W.label('shared memory (mmap)', { pos: [0, 1.9, 6.4], scale: 0.62 });
-      procs.forEach(p => { p.shmLine = W.stream(() => ({ x: p.x, y: 1.6, z: 0.8 }), () => ({ x: p.x * 0.4, y: 0.9, z: 4.8 }), p.ci ? 0xf472b6 : 0x38bdf8, 6, 1.2); });
+      procs.forEach(p => { p.shmLine = W.stream(() => ({ x: p.x, y: 1.6, z: 0.8 }), () => ({ x: p.x * 0.4, y: 0.9, z: 4.8 }), p.ci ? 0xf472b6 : 0x38bdf8, 6, 1.2, 'maps shared memory'); });
     }
     function syncPipe() {
       if (!pipe) return;

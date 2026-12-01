@@ -295,16 +295,17 @@ const Lab = (function () {
       return this.add(m);
     }
     // glowing beads flowing along an arc between two getters
-    stream(ga, gb, color, n = 8, lift = 2.4) {
-      const beads = [];
+    stream(ga, gb, color, n = 8, lift = 2.4, text) {
+      const beads = [], tag = text ? this.label(text, { scale: 0.4 }) : null;
       for (let i = 0; i < n; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), this.glow(color, 0.9)); this.root.add(b); beads.push(b); }
       const f = (dt, now) => {
-        const a = ga(), b = gb(); if (!a || !b) { beads.forEach(x => { x.visible = false; }); return; }
+        const a = ga(), b = gb(); if (!a || !b) { beads.forEach(x => { x.visible = false; }); if (tag) tag.visible = false; return; }
+        if (tag) { tag.visible = true; tag.position.set((a.x + b.x) / 2, (a.y + b.y) / 2 + lift / 2 + 0.45, (a.z + b.z) / 2); }
         beads.forEach((m, i) => { const t = ((now / 1600) + i / n) % 1, u = 1 - t; m.visible = true;
           m.position.set(u * u * a.x + 2 * u * t * (a.x + b.x) / 2 + t * t * b.x, u * u * a.y + 2 * u * t * ((a.y + b.y) / 2 + lift) + t * t * b.y, u * u * a.z + 2 * u * t * (a.z + b.z) / 2 + t * t * b.z); });
       };
       this.frames.push(f);
-      return { stop: () => { const i = this.frames.indexOf(f); if (i >= 0) this.frames.splice(i, 1); beads.forEach(b => this.remove(b)); } };
+      return { stop: () => { const i = this.frames.indexOf(f); if (i >= 0) this.frames.splice(i, 1); beads.forEach(b => this.remove(b)); if (tag) this.remove(tag); } };
     }
     // small square text tile sprite (1-3 chars); returns sprite with .setCh(text)
     glyph(size = 0.74) {
@@ -520,10 +521,11 @@ const Lab = (function () {
   function renderView() {
     const api = inst && inst.codeApi; if (!api) return;
     const lines = $id('labTA').value.split('\n'), marks = api.marks() || [], bad = (api.errorLines && api.errorLines()) || [];
+    const notes = (api.notes && api.notes()) || [];
     $id('labView').innerHTML = lines.map((t, i) => {
       const n = i + 1, m = marks.filter(x => x.line === n), isBad = bad.includes(n);
       const com = t.indexOf('//'), body = com >= 0 ? esc(t.slice(0, com)) + '<span class="cc">' + esc(t.slice(com)) + '</span>' : esc(t);
-      return '<div class="cl' + (m.length ? ' hit' : '') + (m.some(x => x.blocked) ? ' blk' : '') + (isBad ? ' bad' : '') + '"' + (m.length ? ' style="--c:' + m[0].color + '"' : '') + '><span class="cn">' + n + '</span><code>' + (body || ' ') + '</code>' + m.map(x => '<span class="ctag" style="background:' + x.color + '">' + esc(x.label) + (x.blocked ? ' ⏸' : '') + '</span>').join('') + '</div>';
+      return '<div class="cl' + (m.length ? ' hit' : '') + (m.some(x => x.blocked) ? ' blk' : '') + (isBad ? ' bad' : '') + '"' + (m.length ? ' style="--c:' + m[0].color + '"' : '') + '><span class="cn">' + n + '</span><code>' + (body || ' ') + '</code>' + m.map(x => '<span class="ctag" style="background:' + x.color + '">' + esc(x.label) + (x.blocked ? ' ⏸' : '') + '</span>').join('') + notes.filter(x => x.line === n).map(x => '<span class="cnote">' + esc(x.text) + '</span>').join('') + '</div>';
     }).join('');
   }
   function showErrors(errs) {

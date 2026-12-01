@@ -72,7 +72,7 @@ Lab.register({
           o.plate = W.rbox(3.4, 0.4, 1.5, o.col, -2.4, 0.2, -3.6 + k * 2.1, 0.15);
           o.lbl = W.label('', { scale: 0.48 });
           o.cur = W.arrow(o.col); o.cur.position.set(-2.4, 1.5, -3.6 + k * 2.1);
-          o.line = W.stream(() => o.plate && { x: o.plate.position.x, y: 0.7, z: o.plate.position.z }, () => o.cur && { x: o.cur.position.x, y: o.cur.position.y + 0.4, z: o.cur.position.z }, o.col, 6, 1.6);
+          o.line = W.stream(() => o.plate && { x: o.plate.position.x, y: 0.7, z: o.plate.position.z }, () => o.cur && { x: o.cur.position.x, y: o.cur.position.y + 0.4, z: o.cur.position.z }, o.col, 6, 1.6, 'file offset');
         }
         W.move(o.plate, -2.4, 0.2, -3.6 + k * 2.1);
         W.move(o.lbl, -2.4, 1.25, -3.6 + k * 2.1);
@@ -90,7 +90,7 @@ Lab.register({
         if (s.to !== e.ofd) {
           if (s.ln) { s.ln.stop(); }
           const o = e.ofd; s.to = o;
-          s.ln = W.stream(() => ({ x: s.b.position.x, y: 0.9, z: s.b.position.z }), () => o.plate && { x: o.plate.position.x, y: 0.7, z: o.plate.position.z }, o.col, 7, 1.4);
+          s.ln = W.stream(() => ({ x: s.b.position.x, y: 0.9, z: s.b.position.z }), () => o.plate && { x: o.plate.position.x, y: 0.7, z: o.plate.position.z }, o.col, 7, 1.4, 'points to');
         }
       });
     }

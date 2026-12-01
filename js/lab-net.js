@@ -5,7 +5,7 @@ Lab.register({
     const W = ctx.world, esc = ctx.esc;
     const COL = { NEW: 0x94a3b8, BOUND: 0x3b82f6, LISTEN: 0x22c55e, CONNECTING: 0xeab308, ESTAB: 0xf97316, PEER_CLOSED: 0xa855f7, QUEUED: 0xeab308 };
     const ACOL = ['#38bdf8', '#f472b6', '#facc15', '#4ade80', '#c084fc', '#fb923c', '#22d3ee', '#f87171'];
-    let procs, actors, code, sel, inflight, nClient, sig, progVars = null;
+    let procs, actors, code, sel, inflight, nClient, sig, told = false, progVars = null;
     const form = { port: 8080, backlog: 2, text: 'hello', n: 64 };
 
     // ── scene objects ──
@@ -13,7 +13,7 @@ Lab.register({
     function reset() {
       W.clear(); W.makeGrid();
       W.view(Math.PI / 4, 0.95, 17, 0, 0, -1.5);
-      procs = []; actors = []; code = []; inflight = 0; nClient = 0; sig = ''; ctx.seq.clear();
+      procs = []; actors = []; code = []; inflight = 0; told = false; nClient = 0; sig = ''; ctx.seq.clear();
       W.router();
       W.label('network', { pos: [0, 2.9, 0], scale: 0.72 });
       addProc('server'); addProc('client');
@@ -92,12 +92,19 @@ Lab.register({
       (s.qm || []).forEach(c => W.remove(c)); s.qm = [];
       if (s.mesh) { W.remove(s.mesh); W.remove(s.lbl); s.mesh = s.lbl = null; }
     }
+    // name of the C variable (typed code) that holds this socket's fd
+    function varName(s) {
+      const v = prog && prog.vars && prog.vars[s.proc.id]; if (!v) return '';
+      for (const k in v) if (v[k] === s.fd) return k;
+      return '';
+    }
     function paint(s) {
       if (!s.mesh) return;
       W.setJack(s.mesh, COL[s.state] || COL.NEW);
-      const SH = { PEER_CLOSED: 'PEER CLOSED', ESTAB: 'ESTAB' };
-      let t = 'fd' + s.fd + ' ' + (SH[s.state] || s.state) + (s.port && s.state !== 'ESTAB' ? ' :' + s.port : '');
-      if (s.state === 'LISTEN' && s.queue.length) t += ' q' + s.queue.length;
+      const SH = { PEER_CLOSED: 'PEER CLOSED', ESTAB: 'ESTABLISHED' };
+      const vn = varName(s);
+      let t = (vn ? vn + ' (fd' + s.fd + ') ' : 'fd' + s.fd + ' ') + (SH[s.state] || s.state) + (s.port && s.state !== 'ESTAB' ? ' :' + s.port : '');
+      if (s.state === 'LISTEN' && s.queue.length) t += ' · ' + s.queue.length + ' waiting';
       if (s.rbuf) t += ' "' + s.rbuf.slice(0, 6).replace(/\n/g, '\\n') + (s.rbuf.length > 6 ? '..' : '') + '"';
       s.lbl.setText(t, '#fff');
       while (s.qm.length < s.queue.length) { const c = W.envelope(0xeab308); c.scale.setScalar(0.8); c.position.set(s.mesh.position.x, 3, s.mesh.position.z); W.root.add(c); s.qm.push(c); W.pulse(c); }
@@ -115,7 +122,8 @@ Lab.register({
     function link(a, b) {
       if (!a.mesh || !b.mesh || a.line) return;
       const up = o => ({ x: o.position.x, y: o.position.y + 0.9, z: o.position.z });
-      const l = W.stream(() => a.mesh && up(a.mesh), () => b.mesh && up(b.mesh), 0xf97316);
+      const l = W.stream(() => a.mesh && up(a.mesh), () => b.mesh && up(b.mesh), 0xf97316, 8, 2.4, 'TCP connection');
+      if (!told) { told = true; ctx.msg('<b>ESTABLISHED</b> = the 3-way handshake (SYN, SYN-ACK, ACK) is done, so both sides can <code>send()</code> and <code>recv()</code>. The orange dotted line is that TCP connection: the bytes you send flow along it.', 'info'); }
       a.line = b.line = l;
     }
 
@@ -233,7 +241,7 @@ Lab.register({
       if (r.err) { ln.res = '-1 ' + r.err; ctx.msg((ln.line ? 'Line ' + ln.line + ': ' : '') + '<b>' + r.err + '</b>: ' + r.why, 'err'); if (ln.line && prog) prog.errLines.add(ln.line); }
       else {
         ln.res = r.ret; ln.data = r.data; if (r.note) ctx.msg(r.note, 'info');
-        if (ln.bind && prog && typeof r.ret === 'number') (prog.vars[ln.bind.proc] || (prog.vars[ln.bind.proc] = {}))[ln.bind.name] = r.ret;
+        if (ln.bind && prog && typeof r.ret === 'number') { (prog.vars[ln.bind.proc] || (prog.vars[ln.bind.proc] = {}))[ln.bind.name] = r.ret; prog.notes[ln.line] = ln.bind.name + ' = fd ' + r.ret; }
       }
     }
     function run(ac, name, a, bind, line) {
@@ -272,10 +280,10 @@ Lab.register({
       const a = ln.a, f = 'fd' + a.fd, r = ln.res;
       const res = r === undefined ? '' : r === 'blocked' ? '  // blocked...' : (typeof r === 'string' ? '  // ' + r : '  // = ' + r + (ln.data ? ' "' + ln.data.replace(/\n/g, '\\n') + '"' : ''));
       switch (ln.name) {
-        case 'socket': return 'int fd' + r + ' = socket(AF_INET, SOCK_STREAM, 0);';
+        case 'socket': return 'int fd' + r + ' = socket(AF_INET, SOCK_STREAM, 0);  // kernel returns the lowest free fd (0,1,2 = stdin/out/err)';
         case 'bind': return 'bind(' + f + ', &addr /* :' + a.port + ' */, sizeof addr);' + res;
         case 'listen': return 'listen(' + f + ', ' + a.backlog + ');' + res;
-        case 'accept': return (typeof r === 'number' ? 'int fd' + r + ' = ' : '') + 'accept(' + f + ', NULL, NULL);' + (typeof r === 'number' ? '' : res);
+        case 'accept': return (typeof r === 'number' ? 'int fd' + r + ' = ' : '') + 'accept(' + f + ', NULL, NULL);' + (typeof r === 'number' ? '  // NEW socket for this client; fd' + a.fd + ' keeps listening' : res);
         case 'connect': return 'connect(' + f + ', &addr /* 127.0.0.1:' + a.port + ' */, sizeof addr);' + res;
         case 'send': return 'send(' + f + ', "' + String(a.text).replace(/\n/g, '\\n') + '", ' + String(a.text).length + ', 0);' + res;
         case 'recv': return 'n = recv(' + f + ', buf, ' + a.n + ', 0);' + res;
@@ -297,8 +305,10 @@ Lab.register({
       procs.forEach(p => { const bl = p.actors.some(a => a.blocked); W.setColor(p.box, bl ? 0x7f1d1d : (p.kind === 'server' ? 0x3b4557 : 0x6b6359)); if (p.kind === 'client') p.models[0].userData.screen.material.color.set(bl ? 0xdc2626 : 0x2563eb), p.models[0].userData.screen.material.emissive.set(bl ? 0xdc2626 : 0x2563eb); });
     }
     function hud() {
-      const leg = [['NEW', 'socket()'], ['BOUND', 'bind()'], ['LISTEN', 'listen()'], ['ESTAB', 'connected'], ['PEER_CLOSED', 'peer closed']]
-        .map(([k, t]) => '<span class="lchip"><i style="background:#' + COL[k].toString(16).padStart(6, '0') + '"></i>' + t + '</span>').join('');
+      const leg = [['NEW', 'NEW: socket() made'], ['BOUND', 'BOUND: has a port'], ['LISTEN', 'LISTEN: waits for clients'], ['ESTAB', 'ESTABLISHED: connected, send/recv OK'], ['PEER_CLOSED', 'PEER CLOSED: other side called close()']]
+        .map(([k, t]) => '<span class="lchip"><i style="background:#' + COL[k].toString(16).padStart(6, '0') + '"></i>' + t + '</span>').join('')
+        + '<span class="lchip"><i style="background:#f97316;border-radius:50%"></i>dotted line = TCP connection</span>'
+        + '<span class="lchip"><i style="background:#eab308"></i>yellow envelope = handshake packet / waiting in accept queue</span>';
       const bl = actors.filter(a => a.blocked).map(a => '<span class="lchip bad">' + esc(aName(a)) + ' ⏸ ' + a.blocked.name + '()</span>').join('');
       ctx.hud('<div class="lchips">' + leg + '</div>' + (bl ? '<div class="lchips">' + bl + '</div>' : ''));
     }
@@ -614,7 +624,7 @@ send(t, "x");        // not connected
         const hasSpawn = pending.secs.some(s => s.stmts.some(x => x.fn === 'spawn'));
         if (!hasSpawn) pending.secs.filter(s => s.kind === 'thread').forEach(s => { while (procs[0].actors.length <= s.idx) spawn(procs[0]); });
         sel = actors[0]; refresh(true);
-        prog = { secs: pending.secs, vars: {}, errLines: new Set(), auto: !!auto, stopped: false, timer: null };
+        prog = { secs: pending.secs, vars: {}, notes: {}, errLines: new Set(), auto: !!auto, stopped: false, timer: null };
         if (auto) loop();
       },
       step() { if (!prog || prog.stopped || prog.done) return; const r = stepOnce(); if (r === 'stuck' || r === 'done' || r === 'unspawned') finish(r); },
@@ -629,7 +639,8 @@ send(t, "x");        // not connected
         });
         return out;
       },
-      errorLines() { return prog ? [...prog.errLines] : []; }
+      errorLines() { return prog ? [...prog.errLines] : []; },
+      notes() { return prog ? Object.keys(prog.notes).map(k => ({ line: +k, text: prog.notes[k] })) : []; }
     };
 
     const views = () => procs.map(p => ({ label: p.name, x: p.x, z: p.z, zoom: 0.55 }));
