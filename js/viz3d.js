@@ -1,7 +1,7 @@
 // CMPT201 LAB — Rotatable 3D renderer for the lesson diagrams.
 // It reads the same frames the 2D diagrams use (rect, text, line, path, circle) and builds them in three.js:
-// the diagram lies flat on a floor, boxes are low plates with a colour per kind of thing, some get a real
-// object beside them (server, laptop, disk, lock, key), and a dot runs along the arrows new in each step.
+// the picture lies flat on a floor seen from above, boxes are low plates with a colour per kind of thing,
+// objects (data-obj) stand up as small models, and a dot or a letter runs along the arrows new in each step.
 const VIZ3D = (() => {
   const live = new Set();
   let sweeper = null;
@@ -56,32 +56,17 @@ const VIZ3D = (() => {
     return pts;
   }
 
-  // What a box is, from its title. Order matters: the first match wins.
-  const KINDS = [
-    ['client', /^(client|alice|bob)\b/i],
-    ['proc', /\b(process|thread|parent|child|server|producer|consumer|waiter|signaler|program|applications)\b|^(instagram|digicert|your os)/i],
-    ['kernel', /^(kernel|mutex|lock |epoll|hardware|wait queue|terminal)|^(empty|full)$|^sem_/i],
-    ['mem', /buffer|^(counter|ready)$|^(physical page|mapped region|malloc)/i],
-    ['file', /^(data\.|file data|inode|photo$)|\.txt$/i],
-  ];
-
-  // Colour each box by kind and decide which objects stand next to it.
-  function dress(box, props) {
+  // A box with a k-<kind> class gets that kind's colour behind its title.
+  function dress(box) {
     const texts = box.texts.sort((a, b) => a.y - b.y);
-    if (!texts.length || box.dim || box.n.getAttribute('data-k')) return;
-    const title = texts[0].text;
-    box.role = (KINDS.find(k => k[1].test(title)) || [])[0];
-    box.props = props.filter(p => p[0].test(title)).map(p => {
-      const locked = texts.some(t => /locked by/i.test(t.text)) || (/^lock /i.test(title) && box.kind !== 'plain' && box.kind !== 'a');
-      return { type: p[1] === 'lock' && locked ? 'lock-shut' : p[1], side: p[2] || 'above' };
-    });
-    if (!box.role) return;
+    box.role = (box.cls.match(/\bk-(\w+)/) || [])[1];
+    if (!box.role || !texts.length || box.dim) { box.role = undefined; return; }
     const band = texts[0].y - box.y + 5;      // coloured header behind the title; small boxes are coloured all over
     box.band = box.h - band >= 20 ? band : 0;
     (box.band ? texts.slice(0, 1) : texts).forEach(t => { t.white = true; });
   }
 
-  function parseFrame(svgStr, props = []) {
+  function parseFrame(svgStr) {
     const doc = new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg">' + svgStr + '</svg>', 'image/svg+xml');
     const nodes = [...doc.documentElement.children];
 
@@ -108,6 +93,9 @@ const VIZ3D = (() => {
       let s = null;
       if (tag === 'rect') {
         s = rects.find(r => r.n === n);
+      } else if (tag === 'text' && n.hasAttribute('data-obj')) {
+        const x = num(n, 'x'), y = num(n, 'y');
+        s = { x, y, type: n.getAttribute('data-obj'), z: frontAt(x, y), cls };
       } else if (tag === 'text') {
         const x = num(n, 'x'), y = num(n, 'y');
         const box = rects.filter(r => x >= r.x - 1 && x <= r.x + r.w + 1 && y - 5 >= r.y && y - 5 <= r.y + r.h).sort((a, b) => b.front - a.front)[0];
@@ -123,13 +111,13 @@ const VIZ3D = (() => {
         s = { x, y, r, z: frontAt(x, y) + r, cls };
       }
       if (!s) return;
-      s.tag = tag;
+      s.tag = s.type ? 'obj' : tag;
       s.id = key ? `k:${tag}:${key}` : `u:${n.outerHTML}:${s.z ?? s.front ?? ''}:${s.z0 ?? ''}`;
       s.sig = `${n.outerHTML}:${s.z ?? s.front ?? ''}:${s.base ?? ''}`;
       shapes.push(s);
     });
-    rects.forEach(r => dress(r, props));
-    shapes.forEach(sh => { sh.sig += `:${sh.white || ''}:${sh.role || ''}:${sh.band || ''}:${(sh.props || []).map(p => p.type + p.side)}`; });
+    rects.forEach(dress);
+    shapes.forEach(sh => { sh.sig += `:${sh.white || ''}:${sh.role || ''}:${sh.band || ''}`; });
     return shapes;
   }
 
@@ -168,6 +156,12 @@ const VIZ3D = (() => {
       m.position.set(x, y, z); m.castShadow = true; to.add(m); return m;
     };
     const box = (w, h, d, color, x, y, z, glow, to) => add(new T.BoxGeometry(w, h, d), color, x, y, z, glow, to);
+    // Face-up icons: x runs right, y up the picture, z is height off the floor.
+    const flatGroup = () => { const f = new T.Group(); f.rotation.x = -Math.PI / 2; g.add(f); return f; };
+    const disc = (to, r, color, x, y, z, from = 0, sweep = Math.PI * 2, glow = .35) => {
+      const m = add(new T.CylinderGeometry(r, r, 5, 32, 1, false, from, sweep), color, x, y, z, glow, to);
+      m.rotation.x = Math.PI / 2; return m;           // from = π/2 with sweep = π gives the top half
+    };
     if (type === 'server') {
       box(46, 62, 30, '#33415c', 0, 31, 0);
       [12, 28, 44].forEach(y => { box(36, 10, 2, '#51607f', 0, y, 16); box(5, 4, 2, '#22c55e', 12, y, 17.5, 1); });
@@ -182,14 +176,39 @@ const VIZ3D = (() => {
       add(new T.CylinderGeometry(5, 5, 5, 20), '#64748b', -4, 16, 0);
       box(26, 3, 4, '#f59e0b', 11, 18, 9, .45).rotation.y = .6;
       box(5, 3, 3, '#22c55e', 19, 13, 20, 1);
+    } else if (type === 'person' || type === 'person2') {
+      const f = flatGroup();
+      disc(f, 17, type === 'person' ? '#2563eb' : '#7c3aed', 0, -16, 3, Math.PI / 2, Math.PI);   // shoulders
+      disc(f, 11, '#e8a87c', 0, 9, 5);
+      [-4, 4].forEach(x => disc(f, 1.8, '#1f2937', x, 10, 9));
+    } else if (type === 'ghost') {
+      const f = flatGroup();
+      disc(f, 15, '#94a3b8', 0, 3, 4, Math.PI / 2, Math.PI);
+      box(30, 17, 5, '#94a3b8', 0, -5.5, 4, .35, f);
+      [-10, 0, 10].forEach(x => disc(f, 5, '#94a3b8', x, -14, 4));
+      [-6, 6].forEach(x => disc(f, 3.2, '#1f2937', x, 4, 8));
+    } else if (type === 'bell') {
+      const f = flatGroup();
+      disc(f, 13, '#d4a017', 0, 3, 4, Math.PI / 2, Math.PI);
+      box(26, 11, 5, '#d4a017', 0, -2, 4, .35, f);
+      box(36, 5, 6, '#b45309', 0, -10, 4, .35, f);
+      disc(f, 4.5, '#7c2d12', 0, -16, 4);
+      disc(f, 3.5, '#b45309', 0, 18, 4);
     } else if (type === 'lock' || type === 'lock-shut') {
-      const shut = type === 'lock-shut', body = shut ? '#b45309' : '#d4a017';
-      box(34, 28, 16, body, 0, 14, 0);
-      box(5, 10, 2, '#1f2937', 0, 13, 9);
-      const bow = new T.Group(); g.add(bow);
-      add(new T.TorusGeometry(11, 3.2, 10, 24, Math.PI), '#9aa3b2', 0, 36, 0, .25, bow);
-      [-11, 11].forEach(x => add(new T.CylinderGeometry(3.2, 3.2, 9, 12), '#9aa3b2', x, 32, 0, .25, bow));
-      if (!shut) { bow.position.set(9, 9, 0); bow.rotation.z = -.25; }
+      const shut = type === 'lock-shut', f = flatGroup();
+      const bow = new T.Group(); bow.position.set(shut ? 0 : 7, shut ? 3 : 9, 4); f.add(bow);
+      add(new T.TorusGeometry(10, 3.2, 10, 24, Math.PI), '#64748b', 0, 0, 0, .35, bow);
+      [-10, 10].forEach(x => box(6.4, 8, 5, '#64748b', x, -3, 0, .35, bow));
+      box(32, 25, 7, shut ? '#b45309' : '#eab308', 0, -11, 5, .35, f);
+      disc(f, 3.5, '#1f2937', 0, -9, 10);
+      box(3, 8, 5, '#1f2937', 0, -14, 7, .2, f);
+    } else if (type === 'door' || type === 'door-open') {   // drawn face up, so it reads as a door from above
+      const flat = flatGroup();
+      const open = type === 'door-open';
+      box(40, 50, 4, '#7c2d12', 0, 0, 2, .2, flat);
+      box(30, 43, 2, open ? '#fde68a' : '#d97706', 0, -2, 5, open ? .9 : .3, flat);
+      if (open) box(11, 47, 3, '#d97706', -17, -4, 7, .35, flat).rotation.z = -.12;
+      box(4, 4, 3, open ? '#7c2d12' : '#fde68a', open ? -14 : 9, -4, 9, .6, flat);
     } else if (type === 'key' || type === 'key-private') {
       const c = type === 'key' ? '#d4a017' : '#b91c1c';
       add(new T.TorusGeometry(9, 3.6, 10, 24), c, -15, 18, 0, .35);
@@ -200,8 +219,19 @@ const VIZ3D = (() => {
     return g;
   }
 
-  // Where an object stands, relative to its box's centre (diagram units, y up).
-  const beside = (side, w, h) => ({ above: [0, h / 2 + 26], below: [0, -h / 2 - 34], left: [-w / 2 - 40, -8], right: [w / 2 + 28, -8] })[side];
+  // The thing that travels along new arrows in story diagrams (lies flat, like the diagram).
+  function envelope(T) {
+    const g = new T.Group();
+    const part = (w, h, d, color, x, y, z, turn = 0) => {
+      const m = new T.Mesh(new T.BoxGeometry(w, h, d), new T.MeshBasicMaterial({ color }));
+      m.position.set(x, y, z); m.rotation.z = turn; g.add(m);
+    };
+    g.scale.setScalar(.85);
+    part(33, 23, 1, '#b45309', 0, 0, 0);
+    part(30, 20, 2, '#fffbeb', 0, 0, .5);
+    [-1, 1].forEach(a => part(18.5, 2, 1, '#b45309', a * 7.2, 3.6, 2, a * .6));
+    return g;
+  }
 
   function build(shape, pal, vb) {
     const T = THREE, obj = new T.Group(), mats = [];
@@ -229,15 +259,15 @@ const VIZ3D = (() => {
           mat(new T.MeshLambertMaterial({ color: side, emissive: side, emissiveIntensity: .38 }), o));
         head.position.set(0, shape.h / 2 - shape.band / 2, shape.depth); obj.add(head);
       }
-      (shape.props || []).forEach(p => {
-        const m = model(T, p.type, m2 => mat(m2)), [dx, dy] = beside(p.side, shape.w, shape.h);
-        m.rotation.x = Math.PI / 2; m.position.set(dx, dy, 0); obj.add(m);     // upright on the floor
-      });
       pos.set(X(shape.x + shape.w / 2), Y(shape.y + shape.h / 2), shape.base);
+    } else if (shape.tag === 'obj') {
+      const m = model(T, shape.type, m2 => mat(m2));
+      m.rotation.x = Math.PI / 2; obj.add(m);                 // upright on the floor
+      pos.set(X(shape.x), Y(shape.y), shape.z);
     } else if (shape.tag === 'text') {
       const c = shape.cls, mono = /\bm\b/.test(c), small = /\bs\b/.test(c), bold = /\bb\b/.test(c);
       const colour = shape.white ? '#ffffff' : /\bbad\b/.test(c) ? pal.text.bad : /\bok\b/.test(c) ? pal.text.ok : /\ba\b/.test(c) ? pal.text.a : bold ? pal.text.b : small && !shape.onBox ? pal.text.s : pal.text.plain;
-      const size = (mono ? 14.5 : small ? 13.5 : 15.5) * 1.12;
+      const size = (mono ? 14.5 : small ? 13.5 : 15.5) * 1.23;
       const family = mono ? "ui-monospace, 'SF Mono', Menlo, monospace" : "Inter, sans-serif";
       const t = textTexture(T, shape.text, colour, size, family, bold ? 700 : 600);
       const fit = shape.maxW && t.w > shape.maxW ? Math.max(.75, shape.maxW / t.w) : 1;
@@ -300,7 +330,7 @@ const VIZ3D = (() => {
   }
 
   function create(el, viewBox, opts = {}) {
-    const props = opts.props || [];
+    const letter = !!opts.letter;
     sweep();
     const T = THREE;
     const [vx, vy, vw, vh] = viewBox.split(/\s+/).map(Number);
@@ -331,11 +361,11 @@ const VIZ3D = (() => {
     const floor = new T.Mesh(new T.PlaneGeometry(vw * 1.5, vh * 1.9), floorMat);
     floor.rotation.x = -Math.PI / 2; floor.position.set(0, -.5, -30); floor.receiveShadow = true; scene.add(floor);
 
-    const HOME = { yaw: -.16, pitch: .88, zoom: 1.04 };
+    const HOME = { yaw: 0, pitch: 1.12, zoom: 1.02 };   // facing you and nearly overhead, so words stay flat
     let yaw = HOME.yaw, pitch = HOME.pitch, zoom = 1;
-    // The travelling dot: visits each arrow that is new in this step, in order.
+    // The traveller (a dot, or a letter for messages) visits each arrow that is new in this step, in order.
     let flows = [];
-    const dot = new T.Mesh(new T.SphereGeometry(7.5, 20, 14), new T.MeshBasicMaterial({ color: '#f59e0b' }));
+    const dot = letter ? envelope(T) : new T.Mesh(new T.SphereGeometry(7.5, 20, 14), new T.MeshBasicMaterial({ color: '#f59e0b' }));
     dot.visible = false; root.add(dot);
     const moving = () => flows.length > 0 && !reduced() && el.offsetParent !== null;
     let items = new Map(), pal = palette(), frame = '', tweens = [], raf = null, dead = false;
@@ -352,10 +382,9 @@ const VIZ3D = (() => {
       const right = new T.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
       const up = new T.Vector3().crossVectors(dir, right);
       const tanV = Math.tan(camera.fov * Math.PI / 360), tanH = tanV * camera.aspect;
-      const head = props.length ? 66 : 14, back = props.length ? 44 : 4;   // extra room when objects can stand at the far edge
       let dist = 100;
       [-1, 1].forEach(a => [-1, 1].forEach(b => [0, 1].forEach(top => {
-        const p = new T.Vector3(a * (vw / 2), top ? (b < 0 ? head : 14) : 0, b < 0 ? -(vh / 2) - back : vh / 2 - 4).sub(target);
+        const p = new T.Vector3(a * (vw / 2), top ? 14 : 0, b < 0 ? -(vh / 2) - 4 : vh / 2 - 4).sub(target);
         dist = Math.max(dist, p.dot(dir) + Math.abs(p.dot(right)) / tanH, p.dot(dir) + Math.abs(p.dot(up)) / tanV);
       })));
       camera.position.copy(target).addScaledVector(dir, dist / zoom);
@@ -376,8 +405,8 @@ const VIZ3D = (() => {
       });
       dot.visible = moving();
       if (dot.visible) {
-        const t = (now / 1100) % (flows.length + .4), i = Math.floor(t);
-        if (i < flows.length) dot.position.copy(flows[i].getPointAt(t - i)); else dot.visible = false;
+        const t = (now / 1400) % (flows.length + .4), i = Math.floor(t);
+        if (i < flows.length) { dot.position.copy(flows[i].getPointAt(t - i)); if (letter) dot.position.z += 8; } else dot.visible = false;
       }
       render();
       if (tweens.length || moving()) raf = requestAnimationFrame(loop);
@@ -392,7 +421,7 @@ const VIZ3D = (() => {
 
     function show(svgStr, instant) {
       frame = svgStr;
-      const shapes = parseFrame(svgStr, props);
+      const shapes = parseFrame(svgStr);
       const next = new Map(), old = items, fresh = [];
       shapes.forEach((s, i) => {
         let id = s.id;
@@ -493,7 +522,7 @@ const VIZ3D = (() => {
         if (ro) ro.disconnect();
         mo.disconnect();
         items.forEach(free); items.clear();
-        dot.geometry.dispose(); dot.material.dispose();
+        dot.traverse(o => { if (o.geometry) { o.geometry.dispose(); o.material.dispose(); } });
         if (floorMat.map) floorMat.map.dispose();
         floorMat.dispose();
         renderer.dispose(); renderer.forceContextLoss(); cv.remove();
