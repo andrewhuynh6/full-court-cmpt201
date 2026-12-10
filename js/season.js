@@ -55,7 +55,7 @@ function renderUpgrades(host) {
     <div class="upgrade-grid">${Object.entries(UPGRADES).map(([key, u]) => {
       const level = S.upgrades[key], price = PRICES[level];
       return `<div class="panel" data-upgrade="${key}">
-        <div class="panel-title">${icon(u.icon, 20)} ${u.name} <span class="tag">${level ? 'Level ' + level : 'Not built'}</span></div>
+        <div class="panel-title">${icon(u.icon, 20)} ${u.name} <span class="tag">${level ? 'Level ' + level : 'Starter'}</span></div>
         <ul class="upgrade-levels">${u.levels.map((t, i) => `<li class="${i < level ? 'owned' : ''}">${i < level ? '✓ ' : ''}Level ${i + 1}: ${t}</li>`).join('')}</ul>
         ${price === undefined ? '<span class="tag ok">MAX LEVEL</span>'
           : `<button class="btn btn-gold btn-sm" ${S.coins < price ? 'disabled' : ''} onclick="buyUpgrade('${key}', event)">Level ${level + 1} · ${price} coins</button>`}
@@ -96,7 +96,7 @@ function coachSlot() {
         <div class="card-art"><div class="card-art-fallback" style="display:flex">${COACH_ART}</div></div>
         <div class="card-footer">
           <div class="card-name">${COACH_NAME}</div>
-          <div class="card-rarity">${level ? 'Level ' + level : 'Not hired'}</div>
+          <div class="card-rarity">${level ? 'Level ' + level : 'Starter'}</div>
           <div class="card-stats">
             <span class="card-stat">TIME <span>+${10 * Math.min(level, 2)}s</span></span>
             <span class="card-stat">HINT <span>${level >= 3 ? 1 : 0}</span></span>
@@ -104,9 +104,9 @@ function coachSlot() {
         </div>
       </div>
     </div></div>
-    <div class="team-slot-name">${level ? COACH_NAME : 'No coach yet'}</div>
+    <div class="team-slot-name">${COACH_NAME}</div>
     ${level >= PRICES.length ? '<span class="tag ok">MAX LEVEL</span>'
-      : `<button class="btn btn-secondary btn-sm" onclick="setTeamTab('upgrades')">${level ? 'Upgrade' : 'Hire'} · ${PRICES[level]} coins</button>`}
+      : `<button class="btn btn-secondary btn-sm" onclick="setTeamTab('upgrades')">Upgrade · ${PRICES[level]} coins</button>`}
   </div>`;
 }
 

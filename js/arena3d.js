@@ -62,10 +62,30 @@ const Arena = (() => {
     }
   }
 
+  // ── Free from the start (looks only, no perks) ───────────────────
+  const STARTER = {
+    coach: (g, level) => person(g, -4.6, 6.3, level ? '#c2410c' : '#64748b'),
+    training: g => {   // loose balls and cones
+      [[10.6, -0.5], [11.5, 0.3], [10.9, 1.1]].forEach(([x, z]) => ball(g, 0.3, '#ea580c', x, 0, z));
+      [[11.9, -0.9], [12, 3]].forEach(([x, z]) => add(g, new THREE.ConeGeometry(0.28, 0.7, 12), mat('#facc15'), x, 0.35, z));
+    },
+    stadium: g => [-4, 4].forEach(x => {   // two wooden benches
+      box(g, 3.4, 0.14, 0.4, '#a16207', x, 0.38, -5.62);
+      [-1.4, 1.4].forEach(dx => box(g, 0.14, 0.38, 0.32, '#713f12', x + dx, 0, -5.62));
+    }),
+  };
+
   // ── What each level adds ─────────────────────────────────────────
   const PARTS = {
     coach: [
-      g => { person(g, -4.6, 6.3, '#c2410c'); ring(g, 0.16, 0.05, '#facc15', -4.0, 1.05, 6.55); },
+      g => {   // stopwatch in hand and a game clock beside the coach
+        ring(g, 0.16, 0.05, '#facc15', -4.0, 1.05, 6.55);
+        pole(g, 0.08, 1.1, '#4b5563', -1.2, 0, 6.5);
+        add(g, new THREE.CylinderGeometry(0.58, 0.58, 0.16, 24), mat('#f8fafc'), -1.2, 1.65, 6.5).rotation.x = Math.PI / 2;
+        ring(g, 0.6, 0.08, '#facc15', -1.2, 1.65, 6.58);
+        box(g, 0.07, 0.4, 0.05, '#111827', -1.2, 1.65, 6.62);
+        box(g, 0.2, 0.2, 0.2, '#c2410c', -1.2, 2.26, 6.5);
+      },
       g => { person(g, -2.8, 6.6, '#1d4ed8', 0.92); box(g, 0.5, 0.66, 0.06, '#f8fafc', -2.25, 0.9, 6.9); },
       g => {
         [-0.9, 0.9].forEach(dx => pole(g, 0.07, 1.1, '#4b5563', -7 + dx, 0, 6.2));
@@ -171,6 +191,7 @@ const Arena = (() => {
       zone.userData.zone = key;
       const [w, d, x, z, color] = PATCHES[key];
       box(zone, w, 0.05, d, color, x, -0.02, z);
+      STARTER[key](zone, levels[key]);
       PARTS[key].forEach((make, i) => {
         if (i > levels[key]) return;
         const part = new THREE.Group();
