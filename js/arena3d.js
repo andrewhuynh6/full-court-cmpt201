@@ -2,7 +2,7 @@
 // Looks only: nothing here changes ratings, coins or odds. Uses the three.js loader from lab3d.js.
 
 const Arena = (() => {
-  const CAMERA = { fov: 35, radius: 33, elevation: 0.62, turn: 1.1, target: [1.2, 0.2, -1.6] };
+  const CAMERA = { fov: 35, radius: 29, elevation: 0.62, turn: 1.1, target: [1.2, 0.2, -1.6] };
   let renderer, scene, camera, content, host, resizer, frame = null;
   let azimuth = -0.22, drag = null, pick = null, drops = [], seen = null;
   const mats = new Map();
@@ -86,12 +86,73 @@ const Arena = (() => {
   const glow = (g, geometry, color, x, y, z, opacity = 1) =>
     add(g, geometry, new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, depthWrite: opacity === 1, side: THREE.DoubleSide }), x, y, z);
 
+  function wave(g, fans, height) {   // fans jump one after another along x
+    const list = fans.map(mesh => ({ mesh, y: mesh.position.y, phase: mesh.position.x * 0.7 + mesh.position.z * 0.9 }));
+    animate(g, t => list.forEach(f => { f.mesh.position.y = f.y + Math.max(0, Math.sin(t * 5 - f.phase)) * height; }));
+  }
+
+  function benchFans(g, x, z, count, gap) {
+    const colors = ['#c2410c', '#1d4ed8', '#0f766e', '#a16207', '#7e22ce'], fans = [];
+    for (let i = 0; i < count; i++) {
+      const fx = x + (i - (count - 1) / 2) * gap;
+      const body = box(g, 0.5, 0.55, 0.36, colors[(i + Math.round(Math.abs(x))) % colors.length], fx, 0.52, z);
+      fans.push(body, ball(g, 0.24, '#c98e62', fx, 1.07, z));
+    }
+    wave(g, fans, 0.3);
+  }
+
   function bouncingFans(g, row, x, z, width) {   // a stand whose crowd jumps in a wave
     const section = new THREE.Group();
     stand(section, x, z, width, row);
-    const fans = section.children.slice(1).map((mesh, i) => ({ mesh, y: mesh.position.y, phase: mesh.position.x * 0.7 }));
     g.add(section);
-    animate(g, t => fans.forEach(f => { f.mesh.position.y = f.y + Math.max(0, Math.sin(t * 5 - f.phase)) * 0.28; }));
+    wave(g, section.children.slice(1), 0.28);
+  }
+
+  function scoreboard(g, x, y, z) {
+    box(g, 4.5, 2.1, 0.2, '#111827', x, y, z);
+    const show = screenPanel(g, 4.2, 1.8, x, y + 1.05, z + 0.12, (ctx, W, H, t) => {
+      const season = Math.floor(t / 3) % 2;
+      words(ctx, W, H, [[season ? 'SEASON' : 'YOUR FIVE', 0.24, '#fdba74', 0.22],
+        [season ? info.record || '0 - 0' : String(info.ovr || ''), 0.62, '#ffffff', 0.66]]);
+    });
+    animate(g, show);
+  }
+
+  // The gym you start with. It steps back as the stands grow, so nothing runs into it.
+  function gym(g, level) {
+    const z = [-7.25, -9.9, -10.2, -12.4, -12.4, -12.4][level], w = level < 3 ? 18.6 : 22;
+    box(g, w, 4.2, 0.25, '#475569', 0, 0, z);
+    box(g, w, 0.45, 0.05, '#c2410c', 0, 0.9, z + 0.14);
+    box(g, w + 0.2, 0.18, 0.35, '#cbd5e1', 0, 4.2, z);
+    for (let x = -w / 2 + 1.4; x < w / 2 - 1; x += 2.4) {
+      if (level < 2 && Math.abs(x) < 2.8) continue;     // the scoreboard hangs there
+      glow(g, new THREE.PlaneGeometry(1.2, 0.9), '#bfdbfe', x, 3.1, z + 0.14);
+      box(g, 0.06, 0.9, 0.02, '#475569', x, 2.65, z + 0.15);
+    }
+    [-6.6, -2.2, 2.2, 6.6].forEach(x => {   // lamps over the court
+      box(g, 0.9, 0.2, 0.45, '#1f2937', x, 4.4, z + 0.25);
+      glow(g, new THREE.BoxGeometry(0.75, 0.06, 0.35), '#fde68a', x, 4.38, z + 0.3);
+      if (level > 2) return;
+      const beam = glow(g, new THREE.ConeGeometry(1.5, 4.5, 20, 1, true), '#fef3c7', x, 2.25, z + 1.5, 0.09);
+      beam.rotation.x = -0.28;
+      beam.raycast = () => {};
+    });
+    if (level < 4) scoreboard(g, level < 2 ? 0 : 6.4, level < 2 ? 1.9 : level < 3 ? 2.4 : 4.7, z + 0.25);
+    // side boards, and fans courtside
+    box(g, 0.2, 0.55, 9.6, '#1d4ed8', 8.65, 0, 0);
+    box(g, 16.6, 0.3, 0.14, '#1d4ed8', 0, 0, -5.2);
+    benchFans(g, -4, -5.62, 4, 0.85);
+    benchFans(g, 0, -5.62, 3, 0.85);
+    benchFans(g, 4, -5.62, 4, 0.85);
+    if (level < 3) {
+      const end = new THREE.Group();
+      box(end, 7, 0.14, 0.4, '#a16207', 0, 0.38, 0);
+      [-3.2, 3.2].forEach(dx => box(end, 0.14, 0.38, 0.32, '#713f12', dx, 0, 0));
+      benchFans(end, 0, 0, 7, 0.9);
+      end.rotation.y = Math.PI / 2;
+      end.position.set(-8.75, 0, 0);
+      g.add(end);
+    }
   }
 
   function shot(g, from, to, peak, period, offset = 0) {   // a ball that keeps arcing from one point to another
@@ -121,10 +182,13 @@ const Arena = (() => {
       [[10.6, -0.5], [11.5, 0.3], [10.9, 1.1]].forEach(([x, z]) => ball(g, 0.3, '#ea580c', x, 0, z));
       [[11.9, -0.9], [12, 3]].forEach(([x, z]) => add(g, new THREE.ConeGeometry(0.28, 0.7, 12), mat('#facc15'), x, 0.35, z));
     },
-    stadium: g => [-4, 4].forEach(x => {   // two wooden benches
-      box(g, 3.4, 0.14, 0.4, '#a16207', x, 0.38, -5.62);
-      [-1.4, 1.4].forEach(dx => box(g, 0.14, 0.38, 0.32, '#713f12', x + dx, 0, -5.62));
-    }),
+    stadium: (g, level) => {
+      [-4, 0, 4].forEach(x => {   // wooden benches
+        box(g, 3.4, 0.14, 0.4, '#a16207', x, 0.38, -5.62);
+        [-1.4, 1.4].forEach(dx => box(g, 0.14, 0.38, 0.32, '#713f12', x + dx, 0, -5.62));
+      });
+      gym(g, level);
+    },
   };
 
   // ── What each level adds ─────────────────────────────────────────
@@ -211,17 +275,17 @@ const Arena = (() => {
       },
     ],
     stadium: [
-      g => stand(g, 0, -6.4, 17, 0),
+      g => bouncingFans(g, 0, 0, -6.4, 17),
       g => {
-        stand(g, 0, -7.45, 17, 1);
-        stand(g, 0, -8.5, 17, 2);
+        bouncingFans(g, 1, 0, -7.45, 17);
+        bouncingFans(g, 2, 0, -8.5, 17);
         [-3, 3].forEach(x => pole(g, 0.16, 3.4, '#4b5563', x, 0, -9.5));
         box(g, 7.4, 2.1, 0.3, '#111827', 0, 3.3, -9.5);
         banner(g, 'CMPT201 ARENA', 7, 1.7, 0, 4.35, -9.33);
       },
       g => {
         const end = new THREE.Group();   // stands behind the left basket
-        [0, 1, 2].forEach(row => stand(end, 0, -row * 1.05, 9, row));
+        [0, 1, 2].forEach(row => bouncingFans(end, row, 0, -row * 1.05, 9));
         end.rotation.y = Math.PI / 2;
         end.position.set(-9.6, 0, 0);
         g.add(end);
@@ -332,13 +396,14 @@ const Arena = (() => {
       const [w, d, x, z, color] = PATCHES[key];
       box(zone, w, 0.05, d, color, x, -0.02, z);
       STARTER[key](zone, levels[key]);
+      zone.traverse(o => ticks.push(...(o.userData.ticks || [])));
       PARTS[key].forEach((make, i) => {
         if (i > levels[key]) return;
         const part = new THREE.Group();
         make(part);
         if (i === levels[key]) ghost(part);                    // the preview of the next level stays still
         else {
-          ticks.push(...(part.userData.ticks || []));
+          part.traverse(o => ticks.push(...(o.userData.ticks || [])));
           if (dropping && i >= seen[key]) drops.push(part);
         }
         zone.add(part);
