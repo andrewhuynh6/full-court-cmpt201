@@ -398,6 +398,7 @@ code   { font-family: ui-monospace, 'SF Mono', Menlo, 'Courier New', monospace; 
 /* ── TEAM PAGE ───────────────────────────────────────────────── */
 
 .team-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 20px; }
+@media (max-width: 1200px) { .team-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }   /* five cards do not fit on a landscape tablet */
 .team-slot-panel {
   background: var(--panel); border: 1px solid var(--line); border-radius: var(--r);
   padding: 20px 12px; display: flex; flex-direction: column;
@@ -969,3 +970,32 @@ table.mini th { font-size: 12px; letter-spacing: 1px; text-transform: uppercase;
 .lab-views .lv { flex: 0 0 auto; }
 .lab-say { bottom: 56px; }
 @media (max-width: 700px) { .lab-views { top: auto; max-height: none; } }
+
+/* ── SEASON MODE ─────────────────────────────────────────────── */
+.slot-warn { font-size: 12px; font-weight: 700; color: var(--bad); text-align: center; }
+.season-head { font-size: 15px; color: var(--dim); margin: 0 0 12px; }
+.season-head strong { color: var(--white); }
+.upgrade-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-top: 14px; }
+.upgrade-grid .tag { white-space: nowrap; flex-shrink: 0; }
+.upgrade-levels { list-style: none; margin: 0 0 14px; padding: 0; font-size: 14px; color: var(--dim); }
+.upgrade-levels li { padding: 4px 0; }
+.upgrade-levels li.owned { color: var(--ok); font-weight: 600; }
+#clutch-host .cut { display: none; }
+.panel + .season-head { margin-top: 12px; }
+#clutch-host .code-line .lt { white-space: pre-wrap; min-width: 0; overflow-wrap: anywhere; }   /* no sideways scrolling on the clock */
+.season-note { font-size: 14px; color: var(--dim); line-height: 1.6; margin: 6px 0 10px; }
+.clutch-line { font-family: 'Bebas Neue', sans-serif; font-size: 28px; letter-spacing: 1px; color: var(--white); }
+.score-board, .matchup { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 16px; text-align: center; }
+.score-board { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); padding: 16px; margin-bottom: 16px; }
+.score-name { font-family: 'Bebas Neue', sans-serif; font-size: 20px; letter-spacing: 1px; color: var(--white); overflow-wrap: anywhere; }
+.score-pts { font-family: 'Bebas Neue', sans-serif; font-size: 52px; line-height: 1; color: var(--ball); font-variant-numeric: tabular-nums; }
+.score-mid { font-family: 'Bebas Neue', sans-serif; font-size: 24px; color: var(--dim); }
+.matchup { margin-bottom: 10px; }
+.matchup-players { text-align: center; margin-bottom: 14px; }
+.matchup-players + .btn { display: block; margin: 0 auto; }
+.standings { width: 100%; border-collapse: collapse; font-size: 14.5px; font-variant-numeric: tabular-nums; }
+.standings th, .standings td { padding: 8px 6px; text-align: right; border-bottom: 1px solid var(--line); }
+.standings th { font-size: 12px; font-weight: 700; color: var(--dim); text-transform: uppercase; }
+.standings th:nth-child(2), .standings td:nth-child(2) { text-align: left; }
+.standings tr.me td { background: var(--ball2); color: var(--ball-text); font-weight: 700; }
+.standings tr.cut td { border-bottom: 3px solid var(--ball); }

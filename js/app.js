@@ -276,36 +276,60 @@ function rarityColor(r) {
 // ── TEAM PAGE ──────────────────────────────────────────────────────
 
 let selectedSlotIdx = null;
+let teamTab = 'lineup';      // 'lineup' | 'season' | 'upgrades'
+
+function setTeamTab(tab) {
+  teamTab = tab;
+  selectedSlotIdx = null;
+  renderTeamPage();
+}
 
 function renderTeamPage() {
-  const v = document.getElementById('view-team');
-  const team  = AppState.team;
-  const ovr   = teamOVR(team);
-  const bench = AppState.collection;
-
-  v.innerHTML = `
+  selectedSlotIdx = null;
+  const tabs = {
+    lineup:   { label: 'Lineup',   title: 'LINEUP MANAGEMENT', sub: 'Upgrade your starting five with collected cards',  render: renderLineup },
+    season:   { label: 'Season',   title: 'SEASON',            sub: 'Win games with your starting five and what you know', render: renderSeason },
+    upgrades: { label: 'Upgrades', title: 'UPGRADES',          sub: 'Spend the coins you earn from season wins',        render: renderUpgrades },
+  };
+  const tab = tabs[teamTab];
+  document.getElementById('view-team').innerHTML = `
     <div class="topbar">
       <div class="topbar-title">MY TEAM</div>
     </div>
     <div class="page-wrap">
       <div class="page-hdr">
-        <h2>LINEUP MANAGEMENT</h2>
-        <p>Upgrade your starting five with collected cards</p>
+        <h2>${tab.title}</h2>
+        <p>${tab.sub}</p>
       </div>
-      <div style="display:flex;align-items:center;gap:16px;margin-bottom:20px">
-        <div class="ovr-badge">${ovr}</div>
-        <div>
+      <div class="seg" role="tablist">
+        ${Object.entries(tabs).map(([id, t]) => `<button class="seg-btn${id === teamTab ? ' active' : ''}" onclick="setTeamTab('${id}')">${t.label}</button>`).join('')}
+      </div>
+      <div id="team-body"></div>
+    </div>`;
+  tab.render(document.getElementById('team-body'));
+}
+
+function renderLineup(host) {
+  const team  = AppState.team;
+  const bench = AppState.collection;
+
+  host.innerHTML = `
+      <div style="display:flex;align-items:center;gap:16px;margin-bottom:20px;flex-wrap:wrap">
+        <div class="ovr-badge">${teamOVR(team)}</div>
+        <div style="flex:1;min-width:180px">
           <div style="font-family:'Bebas Neue',sans-serif;font-size:14px;letter-spacing:1px;color:var(--dim)">TEAM OVERALL</div>
-          <div style="font-size:12px;color:var(--dim);margin-top:2px">Click a player to swap them</div>
+          <div style="font-size:12px;color:var(--dim);margin-top:2px">Click a player to swap them. Out of position costs ${OFF_POSITION}, and a player can only start once.</div>
         </div>
+        <button class="btn btn-primary" onclick="bestLineup()">Best lineup</button>
       </div>
 
       <div class="team-grid" id="team-grid">
         ${team.map((pl,i) => `
           <div class="team-slot-panel" id="slot-${i}">
-            <div class="team-slot-pos">${pl.pos}</div>
+            <div class="team-slot-pos">${POSITIONS[i]}</div>
             <div onclick="selectSlot(${i})" style="cursor:pointer">${buildCard(pl)}</div>
             <div class="team-slot-name">${pl.name}</div>
+            ${pl.pos !== POSITIONS[i] ? `<div class="slot-warn">Out of position −${OFF_POSITION}</div>` : ''}
             <button class="btn btn-secondary btn-sm" onclick="selectSlot(${i})">Swap Player</button>
           </div>`).join('')}
       </div>
@@ -324,8 +348,40 @@ function renderTeamPage() {
                 <div style="text-align:center;margin-top:4px;font-size:12px;color:var(--dim)">${pl.pos}</div>
               </div>`).join('')}
             </div>`}
-      </div>
-    </div>`;
+      </div>`;
+}
+
+// Five different players with the highest total once out-of-position penalties apply. null if there are not five.
+function bestFive(cards) {
+  const players = new Map();                  // one card per player
+  cards.forEach(c => { const had = players.get(c.nbaId); if (!had || c.ovr > had.ovr) players.set(c.nbaId, c); });
+  const best = Array(32).fill(null);          // indexed by which of the 5 slots are filled
+  best[0] = { total: 0, five: [] };
+  players.forEach(card => {
+    for (let mask = 31; mask >= 0; mask--) {  // downwards, so a player is used once
+      if (!best[mask]) continue;
+      for (let s = 0; s < 5; s++) {
+        if (mask & (1 << s)) continue;
+        const next = mask | (1 << s), total = best[mask].total + slotOVR(card, s);
+        if (best[next] && best[next].total >= total) continue;
+        const five = best[mask].five.slice();
+        five[s] = card;
+        best[next] = { total, five };
+      }
+    }
+  });
+  return best[31] && best[31].five;
+}
+
+function bestLineup() {
+  const all = [...AppState.team, ...AppState.collection];
+  const five = bestFive(all);
+  if (!five) { showXPPopup(0, 'You need five different players first.'); return; }
+  AppState.team = five;
+  AppState.collection = all.filter(c => !five.includes(c));
+  saveState(AppState);
+  renderTeamPage();
+  showXPPopup(0, '✓ Best lineup set. Team OVR: ' + teamOVR(five));
 }
 
 function selectSlot(idx) {
@@ -361,6 +417,10 @@ function swapPlayer(benchIdx) {
   const teamPlayer   = AppState.team[selectedSlotIdx];
   const benchPlayer  = AppState.collection[benchIdx];
   if (!benchPlayer) return;
+  if (AppState.team.some((c, i) => i !== selectedSlotIdx && c.nbaId === benchPlayer.nbaId)) {
+    showXPPopup(0, benchPlayer.name + ' is already in your lineup.');
+    return;
+  }
   // Swap
   AppState.team[selectedSlotIdx] = benchPlayer;
   AppState.collection.splice(benchIdx, 1);

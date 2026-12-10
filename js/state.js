@@ -22,6 +22,7 @@ const DEFAULT_STATE = {
   review: {},          // { questionId: { miss, streak, last } } missed questions to re-ask
   lessons: {},         // { lessonId: { learn, practice, quiz } }
   chapters: {},        // { chapterId: { completed, gameday } }
+  season: { division: 3, cups: {}, cur: null, coins: 0, upgrades: { coach: 0, training: 0, stadium: 0 } },   // see season.js
   stats: {
     totalXP: 0,
     lessonsCompleted: 0,
@@ -187,9 +188,13 @@ function isChapterComplete(state, chapter) {
   return chapter.lessons.every(l => isLessonDone(state, l.id));
 }
 
+const OFF_POSITION = 5;   // rating lost by a player starting outside their position
+const slotOVR = (card, i) => card.ovr - (card.pos === POSITIONS[i] ? 0 : OFF_POSITION);
+
+// Lineup rating: team[i] fills POSITIONS[i].
 function teamOVR(team) {
   if (!team || !team.length) return 0;
-  return Math.round(team.reduce((s,p) => s + p.ovr, 0) / team.length);
+  return Math.round(team.reduce((s,p,i) => s + slotOVR(p, i), 0) / team.length);
 }
 
 // Get season progress info
