@@ -634,5 +634,5 @@ const Lab = (function () {
     if (!inst) open(curId || MODES[0].id);
   }
 
-  return { register(m) { MODES.push(m); }, show, esc, get world() { return world; } };
+  return { register(m) { MODES.push(m); }, show, esc, loadThree, get world() { return world; } };
 })();

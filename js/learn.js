@@ -406,6 +406,22 @@ function completeLearn() {
   setTimeout(() => switchStage('practice'), 400);
 }
 
+// A lesson quiz only counts at 80% or better; finishing every lesson of a topic earns one pack.
+const QUIZ_PASS = 0.8;
+const quizNeed = total => Math.ceil(total * QUIZ_PASS - 1e-9);
+const TOPIC_PACK = 'Bronze Pack';
+
+// Gives the pack for every finished topic that has not been paid out yet. Returns those topics.
+function awardTopicPacks() {
+  const paid = CHAPTERS.filter(ch => ch.lessons.length && isChapterComplete(AppState, ch) && !AppState.chapters[ch.id]?.pack);
+  paid.forEach(ch => {
+    markChapter(AppState, ch.id);
+    AppState.chapters[ch.id].pack = true;
+    givePack(AppState, TOPIC_PACK, ch.title);
+  });
+  return paid;
+}
+
 function newMCQ(questions) {
   return { q: 0, answered: false, score: 0, done: false, source: questions, questions: questions.map(shuffleQuestion) };
 }
@@ -445,7 +461,7 @@ function renderMCQQuestion(sc, mode) {
   sc.innerHTML = `<div class="mcq-wrap">
     <div class="mcq-score-bar">
       <div><div class="mcq-score-num">${mcq.score}/${mcq.questions.length}</div><div class="mcq-score-lbl">Score</div></div>
-      <div class="mcq-topic">${mode === 'quiz' ? 'QUIZ' : mode === 'review' ? 'REVIEW' : 'PRACTICE'}</div>
+      <div class="mcq-topic">${mode === 'quiz' ? `QUIZ · NEED ${quizNeed(mcq.questions.length)}` : mode === 'review' ? 'REVIEW' : 'PRACTICE'}</div>
       <div class="mcq-qnum">${mcq.q+1}/${mcq.questions.length}</div>
     </div>
     <div class="mcq-question">
@@ -486,7 +502,7 @@ function nextMCQ(mode) {
         xpEarned = XP_REWARDS.practice;
       }
     } else {
-      if (!isQuizDone(AppState, id)) {
+      if (!isQuizDone(AppState, id) && mcq.score >= quizNeed(mcq.questions.length)) {
         markQuiz(AppState, id, mcq.score, mcq.questions.length);
         xpEarned = Math.round(XP_REWARDS.quiz * (mcq.score / mcq.questions.length));
       }
@@ -503,15 +519,17 @@ function nextMCQ(mode) {
 function renderMCQFinal(sc, mode) {
   const pct  = Math.round(mcq.score / mcq.questions.length * 100);
   const grade = pct===100?'A':pct>=80?'B':pct>=60?'C':'D';
-  const msg   = pct===100?'NOTHING BUT NET':pct>=80?'GREAT SHOT!':pct>=60?'KEEP TRAINING!':'BACK TO THE FILM ROOM';
+  const need  = quizNeed(mcq.questions.length);
+  const short = mode === 'quiz' && mcq.score < need && !isQuizDone(AppState, currentLesson.id);
+  const msg   = short ? 'NOT YET' : pct===100?'NOTHING BUT NET':pct>=80?'GREAT SHOT!':pct>=60?'KEEP TRAINING!':'BACK TO THE FILM ROOM';
   const xpEarned = mode==='quiz' ? Math.round(XP_REWARDS.quiz*(mcq.score/mcq.questions.length)) : XP_REWARDS.practice;
   sc.innerHTML = `<div class="mcq-wrap">
     <div class="final-screen">
       <div class="final-score">${mcq.score}/${mcq.questions.length}</div>
       <div class="final-grade ${grade}">${msg}</div>
-      <div class="final-xp-earned">+${xpEarned} XP EARNED</div>
+      <div class="final-xp-earned">${short ? `Get ${need} of ${mcq.questions.length} to complete this lesson` : `+${xpEarned} XP EARNED`}</div>
       <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
-        <button class="btn btn-secondary" onclick="startMCQReplay('${mode}')">Try Again</button>
+        <button class="btn ${short ? 'btn-primary' : 'btn-secondary'}" onclick="startMCQReplay('${mode}')">Try Again</button>
         ${mode==='practice'
           ? `<button class="btn btn-primary" onclick="switchStage('quiz')">Go to Quiz →</button>`
           : `<button class="btn btn-gold" onclick="showChapter('${currentChapter.id}')">Back to Chapter</button>`}
@@ -523,10 +541,11 @@ function renderMCQFinal(sc, mode) {
 
 function checkChapterComplete() {
   if (!currentChapter) return;
-  if (isChapterComplete(AppState, currentChapter) && !AppState.chapters[currentChapter.id]?.completed) {
-    markChapter(AppState, currentChapter.id);
+  const topic = currentChapter;
+  if (awardTopicPacks().includes(topic)) {
+    updatePackBadge();
     setTimeout(() => {
-      showXPPopup(0, 'Topic complete! ' + (currentChapter.bonus ? 'Bonus round unlocked.' : 'Playoff Round ' + roundNo(currentChapter) + ' unlocked.'));
+      showXPPopup(0, `Topic complete! ${TOPIC_PACK} earned. ` + (topic.bonus ? 'Bonus round unlocked.' : 'Playoff Round ' + roundNo(topic) + ' unlocked.'));
     }, 800);
   }
 }

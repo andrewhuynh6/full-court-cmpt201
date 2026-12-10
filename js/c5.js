@@ -97,7 +97,7 @@ struct in_addr { in_addr_t s_addr; };`),
       `<p>Different architectures store multi-byte numbers in different orders. For <code>12345 = 0x3039</code>:</p><ul><li><strong>Little endian</strong>: stores the small part first (<code>39 30</code>).</li><li><strong>Big endian</strong>: stores the big part (most significant byte) first at the lower address (<code>30 39</code>: <code>0x30</code> then <code>0x39</code>).</li></ul><p><strong>Network byte order</strong> is <strong>big-endian</strong>. Multi-byte values such as the port number and IP address are sent most significant byte first. Single-byte data (chars) is sent one at a time.</p>`,
       'This is how different machines agree on a data format.',
       'Applying byte-order conversion to single chars. Only multi-byte values need it.',
-      mc('Which byte order does the network use?', ['Big-endian', 'Little-endian', 'Whatever the sender uses', 'Random'], 'Network byte order is big-endian: the most significant byte first.')),
+      mc('Which byte order does the network use?', ['Big-endian', 'Little-endian', 'Whatever the sender uses', 'Random'], 'Network byte order is big-endian: the most significant byte first.'), 'byteorder'),
     step('htons, htonl, ntohs and ntohl',
       `<p>From <code>&lt;arpa/inet.h&gt;</code>:</p>` + codeBlock(`uint32_t htonl(uint32_t hostlong);   // host to network, 32-bit
 uint16_t htons(uint16_t hostshort);  // host to network, 16-bit

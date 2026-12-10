@@ -545,6 +545,11 @@ button.code-line:hover:not(:disabled) { background: rgba(255,255,255,.08); }
 .viz-expand { display: none; align-items: center; gap: 6px; margin: 0 0 8px; }
 .viz-hint { display: none; font-size: 13px; color: var(--dim); margin: -4px 0 8px; }
 .viz-stage { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.viz-3d { width: 100%; min-height: 220px; overflow: hidden; }
+.viz-3d[hidden], .viz-hint3d[hidden] { display: none; }
+.viz-3d canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: pan-y; }
+.viz-3d canvas:active { cursor: grabbing; }
+.viz-hint3d { font-size: 12.5px; color: var(--dim); margin-top: 6px; }
 .viz-cap { min-height: 3.2em; margin-top: 12px; font-size: 15.5px; line-height: 1.55; font-weight: 500; color: var(--white); }
 .viz-ctl { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
 .viz-count { margin-left: auto; font-size: 14px; color: var(--dim); font-variant-numeric: tabular-nums; }
@@ -731,6 +736,9 @@ button.code-line:hover:not(:disabled) { background: rgba(255,255,255,.08); }
 .viz-full .viz-title { display: none; }
 .viz-full .viz-stage { flex: 1; min-height: 0; display: flex; }
 .viz-full .viz svg { width: 100%; height: 100%; max-height: none; min-width: 0; }
+.viz-full .viz-3d { flex: 1; min-height: 0; }
+.viz-full .viz-3d canvas { touch-action: none; }
+.viz-full .viz-hint3d { display: none; }
 .viz-full .viz-cap { min-height: 0; margin-top: 4px; font-size: 14px; }
 .viz-full .viz-ctl { margin-top: 4px; }
 .viz-full .viz-expand { display: none; }

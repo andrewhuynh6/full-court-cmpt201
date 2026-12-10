@@ -135,5 +135,5 @@ const CHAPTERS = [
   { id:'t4', num:'04', title:'File I/O', subtitle:'System calls, buffering, inodes, links', icon:'folder', color:'#FFD700', roundPack:'Gold Pack', lessons:[] },
   { id:'t5', num:'05', title:'Networking', subtitle:'Sockets, AF_INET, many clients', icon:'globe', color:'#B9F2FF', roundPack:'Gold Pack', lessons:[] },
   { id:'t6', num:'06', title:'Inter-Process Communication', subtitle:'Pipes, FIFOs, memory mapping, shared memory', icon:'share-2', color:'#9B59B6', roundPack:'Gold Pack', lessons:[] },
-  { id:'tb', num:'07', title:'Security & Crypto', subtitle:'Bonus topic: CIA, keys, hashes, signatures', icon:'shield-check', color:'#0F766E', roundPack:'Silver Pack', bonus:true, lessons:[] },
+  { id:'t7', num:'07', title:'Security & Crypto', subtitle:'Hashes, keys, passwords, certificates', icon:'shield-check', color:'#0F766E', roundPack:'Gold Pack', lessons:[] },
 ];

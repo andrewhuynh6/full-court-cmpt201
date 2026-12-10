@@ -11,6 +11,7 @@ function initApp() {
     AppState.team = genStarterTeam();
     saveState(AppState);
   }
+  if (awardTopicPacks().length) saveState(AppState);   // topics finished before packs were awarded
   buildLayout();
   applyTheme();
   navigate('dashboard');

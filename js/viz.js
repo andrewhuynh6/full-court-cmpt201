@@ -504,6 +504,35 @@ const VIZ = (() => {
   }
 
 
+  // ── Byte order: little-endian host, big-endian network ─────────
+  function byteOrder() {
+    const cell = (x, y, v, cls, k) => tok(k, x, y, 70, 50, v, cls);
+    const slots = (y, label) => t(70, y + 31, label, 'b') + t(215, y + 70, 'address 0', 's') + t(295, y + 70, 'address 1', 's');
+    const f = (net, hi, lo, cap, note) => ({
+      svg: t(320, 28, 'port 12345 = 0x3039', 'm b') + slots(60, 'Host') + slots(160, 'Network') +
+        cell(180, 60, '39', 'a', 'h-lo') + cell(260, 60, '30', 'ok', 'h-hi') +
+        (net ? cell(180, 160, hi, 'ok', 'n-hi') + cell(260, 160, lo, 'a', 'n-lo') : box(180, 160, 70, 50, 'dim') + box(260, 160, 70, 50, 'dim')) +
+        t(490, 140, note, 'm'),
+      cap });
+    return [
+      f(false, '', '', 'A little-endian host stores 0x3039 with the small byte (39) at the lowest address.', 'little-endian'),
+      f(true, '30', '39', 'htons() reorders the bytes: the network wants the big byte (30) first. This is big-endian.', 'htons()'),
+      f(true, '30', '39', 'The receiver calls ntohs() to turn network order back into its own order. Single chars never need this.', 'ntohs()'),
+    ];
+  }
+
+  // ── Certificates: chain of trust ───────────────────────────────
+  function certChain() {
+    const node = (x, title, sub, cls) => box(x, 70, 170, 70, cls) + t(x + 85, 100, title, 'm b') + t(x + 85, 122, sub, 's');
+    const base = (os, ca, site) => node(20, 'Your OS', 'holds CA public key', os) + node(235, 'DigiCert (CA)', 'signs certificates', ca) + node(450, 'Instagram', 'sends certificate', site);
+    return [
+      { svg: base('', '', 'a'), cap: 'Instagram sends a certificate: "this public key belongs to Instagram". Why believe it?' },
+      { svg: base('', 'a', 'a') + line(405, 105, 450, 105, 'a') + t(427, 55, 'signature', 'm a'), cap: 'DigiCert signed the certificate with its private key. Checking that signature needs DigiCert\'s public key.' },
+      { svg: base('ok', 'ok', 'ok') + line(190, 105, 235, 105, 'ok') + line(405, 105, 450, 105, 'ok') + t(320, 190, 'VERIFIED', 'm b ok'), cap: 'Your OS shipped with DigiCert\'s public key, so the browser can verify the certificate and use Instagram\'s key.' },
+      { svg: base('bad', '', '') + t(320, 190, 'OS compromised: nothing above can be trusted', 'm b bad'), cap: 'The OS is the root of trust. If it is compromised, the whole chain fails.' },
+    ];
+  }
+
   // ── OS stack: applications, kernel, hardware ───────────────────
   function osstack() {
     const layer = (y, name, sub, cls) => box(170, y, 300, 56, cls) + t(320, y + 26, name, 'b') + t(320, y + 46, sub, 's');
@@ -610,6 +639,8 @@ const VIZ = (() => {
     pingpong:  { title: 'Ping-pong with two semaphores',             vb: '0 0 640 240', frames: pingpong },
     keys:      { title: 'Secret key vs public key',                  vb: '0 0 640 210', frames: keysViz },
     sign:      { title: 'Hash and digital signature',                vb: '0 0 640 210', frames: signViz },
+    byteorder: { title: 'Byte order: host vs network',             vb: '0 0 640 260', frames: byteOrder },
+    certchain: { title: 'Certificates and the chain of trust',       vb: '0 0 640 210', frames: certChain },
   };
 
   // ── Morphing renderer ──────────────────────────────────────────
@@ -667,20 +698,43 @@ const VIZ = (() => {
     el.innerHTML = `<div class="viz">
       <div class="viz-title">${def.title}</div>
       <button class="btn btn-secondary btn-sm viz-expand" data-a="expand">Full screen</button>
-      <div class="viz-stage"><svg viewBox="${def.vb}" role="img" aria-label="${def.title}"><defs>${defs}</defs><g class="vz-g"></g></svg></div>
+      <div class="viz-stage"><svg viewBox="${def.vb}" role="img" aria-label="${def.title}"><defs>${defs}</defs><g class="vz-g"></g></svg><div class="viz-3d" hidden></div></div>
+      <div class="viz-hint3d" hidden>Raised, coloured boxes are what matters in this step. Drag to rotate, double-click to reset.</div>
       <div class="viz-cap" aria-live="polite"></div>
       <div class="viz-ctl">
         <button class="btn btn-secondary btn-sm" data-a="back">Back</button>
         <button class="btn btn-secondary btn-sm" data-a="step">Step</button>
         <button class="btn btn-primary btn-sm" data-a="play">Play</button>
         <button class="btn btn-secondary btn-sm" data-a="reset">Reset</button>
+        <button class="btn btn-secondary btn-sm" data-a="mode" hidden>2D view</button>
         <span class="viz-count"></span>
       </div></div>`;
     const g = el.querySelector('.vz-g'), cap = el.querySelector('.viz-cap'),
       count = el.querySelector('.viz-count'), play = el.querySelector('[data-a=play]');
     const stop = () => { clearInterval(timer); timer = null; play.textContent = i >= frames.length - 1 ? 'Replay' : 'Play'; };
+    // 3D by default (needs three.js from the CDN); the flat diagram stays as the fallback and as an option.
+    const svgEl = el.querySelector('svg'), host = el.querySelector('.viz-3d'),
+      hint = el.querySelector('.viz-hint3d'), modeBtn = el.querySelector('[data-a=mode]');
+    let view = null;
+    const setMode = flat => {
+      svgEl.style.display = flat ? '' : 'none';
+      host.hidden = flat; hint.hidden = flat;
+      modeBtn.textContent = flat ? '3D view' : '2D view';
+      if (!flat) { view.resize(); view.show(frames[i].svg, true); view.intro(); }
+    };
+    const prefersFlat = () => { try { return localStorage.getItem('fc_viz') === '2d'; } catch (e) { return false; } };
+    if (VIZ3D.supported()) {
+      Lab.loadThree().then(() => {
+        if (!el.isConnected && !host.isConnected) return;
+        host.hidden = false;
+        view = VIZ3D.create(host, def.vb);
+        modeBtn.hidden = false;
+        setMode(prefersFlat());
+      }).catch(() => { host.hidden = true; });
+    }
     const draw = instant => {
       morph(g, frames[i].svg, instant);
+      if (view && !host.hidden) view.show(frames[i].svg, instant);
       cap.textContent = frames[i].cap;
       count.textContent = (i + 1) + ' / ' + frames.length;
       if (i >= frames.length - 1 && timer) stop();
@@ -690,7 +744,8 @@ const VIZ = (() => {
       if (!a) return;
       if (a === 'back') { stop(); i = Math.max(0, i - 1); draw(); }
       if (a === 'step') { stop(); i = Math.min(frames.length - 1, i + 1); draw(); }
-      if (a === 'reset') { stop(); i = 0; draw(); play.textContent = 'Play'; }
+      if (a === 'reset') { stop(); i = 0; draw(); play.textContent = 'Play'; if (view) view.resetView(); }
+      if (a === 'mode' && view) { const flat = !host.hidden; try { localStorage.setItem('fc_viz', flat ? '2d' : '3d'); } catch (err) {} setMode(flat); }
       if (a === 'play') {
         if (timer) { stop(); return; }
         if (i >= frames.length - 1) { i = 0; draw(); }

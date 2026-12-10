@@ -4,7 +4,7 @@
 const QUESTION_INDEX = {};
 CHAPTERS.forEach(ch => ch.lessons.forEach(l => {
   (l.practice || []).forEach((q, i) => { q.id = `${l.id}:p${i}`; QUESTION_INDEX[q.id] = { q, lessonId: l.id }; });
-  (l.quiz || []).forEach((q, i) => { q.id = `${l.id}:q${i}`; QUESTION_INDEX[q.id] = { q, lessonId: l.id }; });
+  (l.quiz || []).forEach((q, i) => { q.id = `${l.id}:h${i}`; QUESTION_INDEX[q.id] = { q, lessonId: l.id }; });
 }));
 
 function lessonTitle(id) {

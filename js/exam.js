@@ -5,6 +5,9 @@
 const PLAYOFF = { roundCount: 10, roundMinutes: 15, passPct: 70, shortN: 15, longN: 5, finalMinutes: 180 };
 const roundPackOf = id => (CHAPTERS.find(c => c.id === id) || {}).roundPack || 'Bronze Pack';
 const FINAL_PACK = 'Diamond Premium';
+const DIAMOND_PCT = 80;   // the Championship passes at passPct, but its Diamond pack needs this
+// Saves from before this rule have no 'diamond' flag: a pass back then already paid out.
+const diamondPaid = rec => rec.diamond === undefined ? !!rec.passed : rec.diamond;
 
 let examState = null;
 
@@ -89,7 +92,7 @@ function renderPlayoffs() {
             <div class="round-label">CHAMPIONSHIP</div>
             <div class="round-title">The Final Exam</div>
             <div class="round-sub">${fs.state === 'locked' ? fs.reason : `${PLAYOFF.shortN} short answers + ${PLAYOFF.longN} long answers · ${PLAYOFF.finalMinutes / 60} hours${fr.attempts ? ` · best ${fr.best}%` : ''}`}</div>
-            ${!fr.passed ? `<div class="round-reward">${icon('gift', 16)} First pass: ${FINAL_PACK}</div>` : ''}
+            ${!diamondPaid(fr) ? `<div class="round-reward">${icon('gift', 16)} Score ${DIAMOND_PCT}%: ${FINAL_PACK}</div>` : ''}
           </div>
           ${fs.state === 'locked' ? `<span class="tag">${passed}/${core.length} rounds</span>` : `<button class="btn btn-gold" onclick="showFinalIntro()">${fr.passed ? 'Retake' : 'Start'}</button>`}
         </div>
@@ -137,7 +140,8 @@ function showFinalIntro() {
           <li><strong>${PLAYOFF.shortN} short answers</strong> (2 pts each, 2-3 sentences) and <strong>${PLAYOFF.longN} long answers</strong> (4 pts each, code or reasoning).</li>
           <li><strong>${PLAYOFF.finalMinutes / 60} hours</strong>, closed book. No feedback until you finish.</li>
           <li>After you submit, you tick the key points each answer covered. That is your score.</li>
-          <li><strong>Pass with ${PLAYOFF.passPct}%.</strong> The first pass earns a ${FINAL_PACK} and 300 XP.</li>
+          <li><strong>Pass with ${PLAYOFF.passPct}%.</strong> The first pass earns 300 XP.</li>
+          <li><strong>Score ${DIAMOND_PCT}% for a ${FINAL_PACK}</strong> (once).</li>
         </ul>
         ${CHAPTERS.some(c => c.bonus) ? `<label class="pt-row" style="margin-top:12px"><input type="checkbox" id="incl-sec" ${hasSec ? 'checked' : ''}><span>Include security and crypto questions (bonus topic)</span></label>` : ''}
         <button class="btn btn-gold btn-lg" style="margin-top:16px" onclick="startFinal()">Begin exam</button>
@@ -147,7 +151,7 @@ function showFinalIntro() {
 // ── Building and running an exam ───────────────────────────────────
 
 function drawBalanced(groups, n) {
-  const g = groups.map(x => shuffled(x)).filter(x => x.length);
+  const g = shuffled(groups.map(x => shuffled(x)).filter(x => x.length));   // random topic order: more topics than long slots
   const out = [];
   let i = 0;
   while (out.length < n && g.some(x => x.length)) {
@@ -315,10 +319,13 @@ function finishExam() {
   const rec = isFinal ? (AppState.exam || (AppState.exam = { best: 0, attempts: 0, passed: false }))
     : ((AppState.playoffs = AppState.playoffs || {})[st.chId] = AppState.playoffs[st.chId] || { best: 0, attempts: 0, passed: false });
   const firstPass = passed && !rec.passed;
+  const paid = isFinal && diamondPaid(rec);
+  const givesPack = isFinal ? !paid && pct >= DIAMOND_PCT : firstPass;
+  if (isFinal) rec.diamond = paid || givesPack;
   rec.attempts++; rec.best = Math.max(rec.best, pct); if (passed) rec.passed = true;
   const packType = isFinal ? FINAL_PACK : roundPackOf(st.chId);
   let packIdx = -1;
-  if (firstPass) { givePack(AppState, packType, isFinal ? 'Championship' : st.title); packIdx = AppState.packQueue.length - 1; }
+  if (givesPack) { givePack(AppState, packType, isFinal ? 'Championship' : st.title); packIdx = AppState.packQueue.length - 1; }
   const xp = Math.round(earned * (isFinal ? 4 : 5)) + (firstPass ? (isFinal ? 300 : 100) : 0);
   if (xp) { addXP(AppState, xp); updateSidebar(); }
   saveState(AppState);
@@ -341,6 +348,7 @@ function finishExam() {
         <div class="final-score">${pct}%</div>
         <div class="final-grade ${grade}">${passed ? (isFinal ? 'CHAMPION' : 'ROUND WON') : 'NOT YET'}${st.timeUp ? ' · TIME UP' : ''}</div>
         <div class="final-xp-earned">+${xp} XP${firstPass ? ' · FIRST PASS BONUS' : ''}</div>
+        ${isFinal && !rec.diamond ? `<div class="exam-meta">Score ${DIAMOND_PCT}% to earn the ${FINAL_PACK}.</div>` : ''}
         <div class="exam-meta">${Math.round(earned * 10) / 10} of ${total} pts · ${time}${pct >= rec.best && rec.attempts > 1 ? ' · New best' : ''}</div>
         ${packIdx >= 0 ? `<button class="btn btn-gold" data-pack-btn style="margin-top:14px" onclick="openPack(${packIdx})">${icon('gift', 18)} Open your ${packType}</button>` : ''}
       </div>
