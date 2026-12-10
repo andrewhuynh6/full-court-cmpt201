@@ -1,20 +1,39 @@
 // FULL COURT — Coach cards. Found in packs, one equipped at a time. Their perks apply to season games.
 //   seconds: extra time per clutch question · hints: times a game you can remove two wrong options · rating: team rating
 
+// The 30 NBA head coaches as of December 2026 (Woodson and Caporn are interim). Rarity and perks are game values.
 const COACHES = [
-  { id: 'kernel',    name: 'Coach Kernel',    rarity: 'Rookie',       seconds: 0,  hints: 0, rating: 0 },   // everyone starts here
-  { id: 'pipe',      name: 'Coach Pipe',      rarity: 'Starter',      seconds: 10, hints: 0, rating: 0 },
-  { id: 'byte',      name: 'Coach Byte',      rarity: 'Starter',      seconds: 0,  hints: 0, rating: 1 },
-  { id: 'cache',     name: 'Coach Cache',     rarity: 'Starter',      seconds: 15, hints: 0, rating: 0 },
-  { id: 'fork',      name: 'Coach Fork',      rarity: 'All-Star',     seconds: 0,  hints: 1, rating: 0 },
-  { id: 'mutex',     name: 'Coach Mutex',     rarity: 'All-Star',     seconds: 0,  hints: 0, rating: 2 },
-  { id: 'socket',    name: 'Coach Socket',    rarity: 'All-Star',     seconds: 10, hints: 0, rating: 1 },
-  { id: 'daemon',    name: 'Coach Daemon',    rarity: 'All-Star',     seconds: 25, hints: 0, rating: 0 },
-  { id: 'semaphore', name: 'Coach Semaphore', rarity: 'Superstar',    seconds: 15, hints: 1, rating: 0 },
-  { id: 'inode',     name: 'Coach Inode',     rarity: 'Superstar',    seconds: 10, hints: 0, rating: 3 },
-  { id: 'epoll',     name: 'Coach Epoll',     rarity: 'Superstar',    seconds: 0,  hints: 2, rating: 1 },
-  { id: 'root',      name: 'Coach Root',      rarity: 'Hall of Fame', seconds: 20, hints: 2, rating: 2 },
-  { id: 'zero',      name: 'Coach Zero',      rarity: 'Hall of Fame', seconds: 30, hints: 3, rating: 3 },
+  { id: 'kernel', name: 'Coach Kernel', team: '', rarity: 'Rookie', seconds: 0, hints: 0, rating: 0 },   // everyone starts here
+  { id: 'jordi-fernandez', name: 'Jordi Fernández', team: 'BKN', rarity: 'Starter', seconds: 10, hints: 0, rating: 0 },
+  { id: 'charles-lee', name: 'Charles Lee', team: 'CHA', rarity: 'Starter', seconds: 0, hints: 0, rating: 1 },
+  { id: 'tiago-splitter', name: 'Tiago Splitter', team: 'CHI', rarity: 'Starter', seconds: 15, hints: 0, rating: 0 },
+  { id: 'dusty-may', name: 'Dusty May', team: 'DAL', rarity: 'Starter', seconds: 10, hints: 0, rating: 0 },
+  { id: 'david-adelman', name: 'David Adelman', team: 'DEN', rarity: 'Starter', seconds: 0, hints: 0, rating: 1 },
+  { id: 'tuomas-iisalo', name: 'Tuomas Iisalo', team: 'MEM', rarity: 'Starter', seconds: 15, hints: 0, rating: 0 },
+  { id: 'jamahl-mosley', name: 'Jamahl Mosley', team: 'NOP', rarity: 'Starter', seconds: 10, hints: 0, rating: 0 },
+  { id: 'sean-sweeney', name: 'Sean Sweeney', team: 'ORL', rarity: 'Starter', seconds: 0, hints: 0, rating: 1 },
+  { id: 'jordan-ott', name: 'Jordan Ott', team: 'PHX', rarity: 'Starter', seconds: 15, hints: 0, rating: 0 },
+  { id: 'micah-nori', name: 'Micah Nori', team: 'POR', rarity: 'Starter', seconds: 10, hints: 0, rating: 0 },
+  { id: 'mike-woodson', name: 'Mike Woodson', team: 'SAC', rarity: 'Starter', seconds: 0, hints: 0, rating: 1 },
+  { id: 'darko-rajakovic', name: 'Darko Rajaković', team: 'TOR', rarity: 'Starter', seconds: 15, hints: 0, rating: 0 },
+  { id: 'will-hardy', name: 'Will Hardy', team: 'UTA', rarity: 'Starter', seconds: 10, hints: 0, rating: 0 },
+  { id: 'adam-caporn', name: 'Adam Caporn', team: 'WAS', rarity: 'Starter', seconds: 0, hints: 0, rating: 1 },
+  { id: 'quin-snyder', name: 'Quin Snyder', team: 'ATL', rarity: 'All-Star', seconds: 0, hints: 1, rating: 0 },
+  { id: 'kenny-atkinson', name: 'Kenny Atkinson', team: 'CLE', rarity: 'All-Star', seconds: 0, hints: 0, rating: 2 },
+  { id: 'jb-bickerstaff', name: 'J.B. Bickerstaff', team: 'DET', rarity: 'All-Star', seconds: 10, hints: 0, rating: 1 },
+  { id: 'ime-udoka', name: 'Ime Udoka', team: 'HOU', rarity: 'All-Star', seconds: 25, hints: 0, rating: 0 },
+  { id: 'chris-finch', name: 'Chris Finch', team: 'MIN', rarity: 'All-Star', seconds: 0, hints: 1, rating: 0 },
+  { id: 'mitch-johnson', name: 'Mitch Johnson', team: 'SAS', rarity: 'All-Star', seconds: 0, hints: 0, rating: 2 },
+  { id: 'jj-redick', name: 'JJ Redick', team: 'LAL', rarity: 'All-Star', seconds: 10, hints: 0, rating: 1 },
+  { id: 'taylor-jenkins', name: 'Taylor Jenkins', team: 'MIL', rarity: 'All-Star', seconds: 25, hints: 0, rating: 0 },
+  { id: 'mike-brown', name: 'Mike Brown', team: 'NYK', rarity: 'Superstar', seconds: 15, hints: 1, rating: 0 },
+  { id: 'mark-daigneault', name: 'Mark Daigneault', team: 'OKC', rarity: 'Superstar', seconds: 10, hints: 0, rating: 3 },
+  { id: 'joe-mazzulla', name: 'Joe Mazzulla', team: 'BOS', rarity: 'Superstar', seconds: 0, hints: 2, rating: 1 },
+  { id: 'rick-carlisle', name: 'Rick Carlisle', team: 'IND', rarity: 'Superstar', seconds: 15, hints: 1, rating: 0 },
+  { id: 'tyronn-lue', name: 'Tyronn Lue', team: 'LAC', rarity: 'Superstar', seconds: 10, hints: 0, rating: 3 },
+  { id: 'nick-nurse', name: 'Nick Nurse', team: 'PHI', rarity: 'Superstar', seconds: 0, hints: 2, rating: 1 },
+  { id: 'steve-kerr', name: 'Steve Kerr', team: 'GSW', rarity: 'Hall of Fame', seconds: 30, hints: 3, rating: 3 },
+  { id: 'erik-spoelstra', name: 'Erik Spoelstra', team: 'MIA', rarity: 'Hall of Fame', seconds: 20, hints: 2, rating: 2 },
 ];
 
 const COACH_IN_PACK = 0.25;   // share of packs holding a coach card
@@ -26,7 +45,7 @@ const COACH_ODDS = {
 };
 
 const coachById = id => COACHES.find(c => c.id === id) || COACHES[0];
-const ownedCoaches = () => ['kernel', ...(AppState.coaches || [])];
+const ownedCoaches = () => ['kernel', ...(AppState.coaches || []).filter(id => COACHES.some(c => c.id === id))];
 const currentCoach = () => coachById(ownedCoaches().includes(AppState.coach) ? AppState.coach : 'kernel');
 
 // Swaps the weakest player card of a pack for a coach you do not have yet, some of the time.
@@ -71,12 +90,12 @@ const COACH_ART = `<svg viewBox="0 0 90 110" style="color:#fff">
 function coachCardHtml(c, size = '') {
   return `<div class="card coach-card ${tierSlug(c.rarity)}${size === 'lg' ? ' card-lg' : ''}">
     <div class="card-inner">
-      <div class="card-ovr">HC</div>
-      <div class="card-pos">COACH</div>
+      <div class="card-ovr">${c.team || 'HC'}</div>
+      <div class="card-pos">${c.team ? 'HEAD COACH' : 'COACH'}</div>
       <div class="card-art"><div class="card-art-fallback" style="display:flex">${COACH_ART}</div></div>
       <div class="card-footer">
         <div class="card-name">${c.name}</div>
-        <div class="card-rarity">${c.rarity}</div>
+        <div class="card-rarity">${c.rarity}${c.team ? ' · ' + c.team : ''}</div>
         <div class="card-stats">
           <span class="card-stat">TIME <span>+${c.seconds}</span></span>
           <span class="card-stat">HINT <span>${c.hints}</span></span>
@@ -107,7 +126,7 @@ function coachSectionHtml() {
   return `<div id="coach-section" style="margin-top:28px">
     <div class="panel-title">Coaches (${owned.length} of ${COACHES.length})</div>
     <div class="season-note">About 1 pack in ${Math.round(1 / COACH_IN_PACK)} holds a coach. Better packs hold better coaches. Perks apply to season games.</div>
-    <div class="coach-grid">${COACHES.map(c => {
+    <div class="coach-grid">${[...COACHES].sort((a, b) => owned.includes(b.id) - owned.includes(a.id)).map(c => {
       const have = owned.includes(c.id);
       return `<div class="coach-slot${have ? '' : ' unfound'}">
         ${coachCardHtml(c)}
