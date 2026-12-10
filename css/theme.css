@@ -217,5 +217,10 @@ button.home-chip:active { transform: translateY(2px); border-bottom-width: 2px; 
 .coach-slot { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
 .coach-slot.unfound .card { filter: grayscale(1); opacity: .45; }
 .coach-perks { font-size: 12.5px; color: var(--dim); line-height: 1.4; min-height: 2.8em; }
-.arena { position: relative; }
-.arena-tour { position: absolute; right: 10px; top: 10px; width: auto; }
+.arena-bar { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; pointer-events: none; }
+.arena-bar button { pointer-events: auto; font: inherit; font-size: 12px; font-weight: 700; color: #e2e8f0; background: rgba(10, 14, 28, .72);
+  border: 1px solid rgba(148, 163, 184, .35); border-radius: 999px; padding: 7px 12px; cursor: pointer; }
+.arena-bar button.on { background: #c2410c; border-color: #c2410c; color: #fff; }
+@media (max-width: 600px) { .arena-bar { gap: 4px; } .arena-bar button { font-size: 11px; padding: 6px 9px; } }
+.arena:fullscreen { aspect-ratio: auto; height: 100%; max-height: none; border-radius: 0; }
+.arena:-webkit-full-screen { aspect-ratio: auto; height: 100%; max-height: none; border-radius: 0; }

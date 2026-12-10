@@ -54,7 +54,7 @@ function renderUpgrades(host) {
     <div class="season-head"><strong>${S.coins} coins</strong></div>
     <div class="season-note">Win a season game with at least ${COINS.need} of ${SEASON.clutch} clutch questions right to earn ${COINS.win} coins. Upgrades are permanent, and your edge still stops at ${SEASON.maxEdge} rating points.</div>
     <div class="arena" id="arena">Loading your arena…</div>
-    <div class="season-note">Drag to turn it. Tap an area to jump to its upgrade. Faded shapes are your next level.</div>
+    <div class="season-note">Drag to turn it. Tap the stands, your coach or the training room to jump to that upgrade.</div>
     <div class="upgrade-grid">${Object.entries(UPGRADES).map(([key, u]) => {
       const level = S.upgrades[key], price = PRICES[level];
       return `<div class="panel" data-upgrade="${key}">
@@ -66,7 +66,7 @@ function renderUpgrades(host) {
     }).join('')}</div>`;
   const mine = S.cur ? standings(S.cur).find(r => r.i === ME) : null;
   Arena.mount(host.querySelector('#arena'), { ...S.upgrades, coach: coachArenaLevel() }, focusUpgrade,
-    { ovr: teamOVR(AppState.team), record: mine ? `${mine.w} - ${mine.l}` : '0 - 0' });
+    { five: AppState.team, coach: currentCoach().name, rival: S.cur && nextOpponent(S.cur) != null ? S.cur.teams[nextOpponent(S.cur)].name : '' });
 }
 
 // The coach's corner of the arena grows with the rarity of the coach you use.

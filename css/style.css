@@ -1013,7 +1013,7 @@ table.mini th { font-size: 12px; letter-spacing: 1px; text-transform: uppercase;
 .upgrade-grid .tag { white-space: nowrap; flex-shrink: 0; }
 .upgrade-grid .panel { transition: box-shadow .3s, border-color .3s; }
 .upgrade-grid .panel.picked { border-color: var(--ball); box-shadow: 0 0 0 3px var(--ball); }
-.arena { height: clamp(250px, 34vw, 380px); margin: 6px 0 4px; border-radius: var(--r); overflow: hidden; display: flex; align-items: center; justify-content: center;
+.arena { position: relative; width: 100%; aspect-ratio: 16 / 10.4; min-height: 270px; max-height: 660px; margin: 6px 0 4px; border-radius: var(--r); overflow: hidden; display: flex; align-items: center; justify-content: center;
   background: linear-gradient(180deg, #1e293b, #475569); color: #e2e8f0; font-size: 14px; }
 .arena canvas { width: 100%; height: 100%; display: block; touch-action: pan-y; cursor: grab; }
 .arena canvas:active { cursor: grabbing; }
