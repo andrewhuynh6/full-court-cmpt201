@@ -20,6 +20,8 @@ const DEFAULT_STATE = {
   playoffs: {},        // { chapterId: { best, attempts, passed } } one exam round per topic
   drills: { day: '', done: {}, streak: 0 },        // side tasks, reset each day
   review: {},          // { questionId: { miss, streak, last } } missed questions to re-ask
+  coaches: [],         // ids of coach cards found in packs, see coaches.js
+  coach: 'kernel',     // the one coaching
   seen: {},            // { questionId: time last asked } so games ask new ones first, see quiz-gen.js
   lessons: {},         // { lessonId: { learn, practice, quiz } }
   chapters: {},        // { chapterId: { completed, gameday } }
@@ -45,7 +47,7 @@ function loadState() {
         s.curriculum = 2;
       }
       // Merge defaults for any missing keys
-      return refreshSavedCards(deepMerge(DEFAULT_STATE, s));
+      return refundCoachUpgrade(refreshSavedCards(deepMerge(DEFAULT_STATE, s)));
     }
   } catch(e) {}
   return JSON.parse(JSON.stringify(DEFAULT_STATE));

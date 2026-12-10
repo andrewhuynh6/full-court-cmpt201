@@ -17,7 +17,6 @@ const ME = 0;   // your index in the league
 const COINS = { win: 100, need: 2, perStadium: 10 };
 const PRICES = [150, 300, 600];   // cost of levels 1, 2 and 3
 const UPGRADES = {
-  coach:    { name: 'Coach', icon: 'users', levels: ['+10 seconds per clutch question', '+20 seconds per clutch question', 'Also removes two wrong options, once a game'] },
   training: { name: 'Training facility', icon: 'dribbble', levels: ['+1 team rating', '+2 team rating', '+3 team rating'] },
   stadium:  { name: 'Stadium', icon: 'house', levels: ['+1 rating at home, +10 coins per win', '+2 rating at home, +20 coins per win', '+3 rating at home, +30 coins per win'] },
 };
@@ -25,8 +24,8 @@ const UPGRADES = {
 // ── Upgrades ───────────────────────────────────────────────────────
 
 const upgradeLevel = key => AppState.season.upgrades[key];
-const clutchSeconds = () => SEASON.seconds + 10 * Math.min(upgradeLevel('coach'), 2);
-const gameRating = home => teamOVR(AppState.team) + upgradeLevel('training') + (home ? upgradeLevel('stadium') : 0);
+const clutchSeconds = () => SEASON.seconds + currentCoach().seconds;
+const gameRating = home => teamOVR(AppState.team) + currentCoach().rating + upgradeLevel('training') + (home ? upgradeLevel('stadium') : 0);
 const coinsFor = (won, right) => won && right >= COINS.need ? COINS.win + COINS.perStadium * upgradeLevel('stadium') : 0;
 
 // Regular season: you host 4 of the 7 games. In the Cup the higher seed hosts.
@@ -61,53 +60,19 @@ function renderUpgrades(host) {
           : `<button class="btn btn-gold btn-sm" ${S.coins < price ? 'disabled' : ''} onclick="buyUpgrade('${key}', event)">Level ${level + 1} · ${price} coins</button>`}
       </div>`;
     }).join('')}</div>`;
-  Arena.mount(host.querySelector('#arena'), { ...S.upgrades }, focusUpgrade);
+  Arena.mount(host.querySelector('#arena'), { ...S.upgrades, coach: coachArenaLevel() }, focusUpgrade);
 }
 
+// The coach's corner of the arena grows with the rarity of the coach you use.
+const coachArenaLevel = () => ({ 'Rookie': 0, 'Starter': 1, 'All-Star': 2, 'Superstar': 3, 'Hall of Fame': 3 })[currentCoach().rarity];
+
 function focusUpgrade(key) {
+  if (key === 'coach') { setTeamTab('lineup'); showCoaches(); return; }
   const card = document.querySelector(`[data-upgrade="${key}"]`);
   if (!card) return;
   card.scrollIntoView({ behavior: 'smooth', block: 'center' });
   card.classList.add('picked');
   setTimeout(() => card.classList.remove('picked'), 1600);
-}
-
-// ── Coach card ─────────────────────────────────────────────────────
-
-const COACH_NAME = 'Coach Kernel';
-const COACH_ART = `<svg viewBox="0 0 90 110" style="color:#fff">
-  <ellipse cx="45" cy="26" rx="14" ry="15" fill="currentColor"/>
-  <path d="M29 20 Q45 2 62 18 L70 20 L68 24 L30 24 Z" fill="currentColor" opacity=".75"/>
-  <path d="M16 108 Q18 56 34 48 L45 66 L56 48 Q72 56 74 108 Z" fill="currentColor"/>
-  <path d="M36 49 L45 76 L54 49" fill="none" stroke="#111827" stroke-width="2.5"/>
-  <circle cx="45" cy="79" r="5" fill="#111827"/>
-</svg>`;
-
-// Your coach's card sits beside the starting five. It follows the coach upgrade; packs never drop it.
-function coachSlot() {
-  const level = upgradeLevel('coach');
-  const tier = ['tier-rookie', 'tier-bench-player', 'tier-all-star', 'tier-hall-of-fame'][level];
-  return `<div class="team-slot-panel">
-    <div class="team-slot-pos">COACH</div>
-    <div onclick="setTeamTab('upgrades')" style="cursor:pointer"><div class="card ${tier}">
-      <div class="card-inner">
-        <div class="card-ovr">L${level}</div>
-        <div class="card-pos">HC</div>
-        <div class="card-art"><div class="card-art-fallback" style="display:flex">${COACH_ART}</div></div>
-        <div class="card-footer">
-          <div class="card-name">${COACH_NAME}</div>
-          <div class="card-rarity">${level ? 'Level ' + level : 'Starter'}</div>
-          <div class="card-stats">
-            <span class="card-stat">TIME <span>+${10 * Math.min(level, 2)}s</span></span>
-            <span class="card-stat">HINT <span>${level >= 3 ? 1 : 0}</span></span>
-          </div>
-        </div>
-      </div>
-    </div></div>
-    <div class="team-slot-name">${COACH_NAME}</div>
-    ${level >= PRICES.length ? '<span class="tag ok">MAX LEVEL</span>'
-      : `<button class="btn btn-secondary btn-sm" onclick="setTeamTab('upgrades')">Upgrade · ${PRICES[level]} coins</button>`}
-  </div>`;
 }
 
 // ── Engine ─────────────────────────────────────────────────────────
@@ -225,7 +190,7 @@ function startGame() {
   if (opp === null) return;
   const home = isHome(cur, opp);
   const [us, them] = scoreFrom(myStartMargin(gameRating(home), cur.teams[opp].rating));
-  cur.game = { opp, home, us, them, qids: pickClutch(cur, SEASON.clutch), answers: [], open: false, hintUsed: false };
+  cur.game = { opp, home, us, them, qids: pickClutch(cur, SEASON.clutch), answers: [], open: false, hints: 0 };
   saveState(AppState);
   renderGame();
 }
@@ -293,7 +258,7 @@ function showClutch() {
   if (!entry) { g.qids.splice(g.answers.length, 1); renderGame(); return; }   // question no longer exists
   const q = shuffleQuestion(entry.q), n = g.answers.length + 1, last = n === g.qids.length;
   const kind = KIND_LABEL[q.type || 'mcq'];
-  const canHint = upgradeLevel('coach') >= 3 && !g.hintUsed && ['mcq', 'blank'].includes(q.type || 'mcq');
+  const canHint = (g.hints || 0) < currentCoach().hints && ['mcq', 'blank'].includes(q.type || 'mcq');
   gameShell(`${scoreboardHtml(cur, g, `${n}/${g.qids.length}`)}
     <div class="mcq-question">
       ${kind ? `<div class="step-check-label">${kind}</div>` : ''}
@@ -320,8 +285,8 @@ function showClutch() {
 
   const hint = document.getElementById('clutch-hint');
   if (hint) hint.addEventListener('click', () => {
-    if (!g.open || g.hintUsed) return;
-    g.hintUsed = true;
+    if (!g.open || (g.hints || 0) >= currentCoach().hints) return;
+    g.hints = (g.hints || 0) + 1;
     saveState(AppState);
     hint.remove();
     // Hidden, not removed: the renderer finds the right answer by position. At least one wrong option stays.

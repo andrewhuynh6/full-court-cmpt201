@@ -38,6 +38,7 @@ function playerSVG(pos, num) {
 }
 
 function buildCard(player, size='') {
+  if (player.coach) return coachCardHtml(player, size);
   const cls = 'card ' + tierSlug(player.rarity) + (size === 'lg' ? ' card-lg' : '');
   const imgSize = size === 'lg' ? '1040x760' : '260x190';
   let artHTML;
@@ -85,7 +86,7 @@ const PACK_ICONS = () => ({ 'Bronze Pack':icon('package',48), 'Silver Pack':icon
 function openPack(idx) {
   const pack = AppState.packQueue[idx];
   if (!pack) return;
-  _pack = { idx, type: pack.type, from: pack.from || '', cards: genPack(pack.type), shown: 0 };
+  _pack = { idx, type: pack.type, from: pack.from || '', cards: withCoach(genPack(pack.type), pack.type), shown: 0 };
   showPackOverlay();
 }
 
@@ -130,7 +131,7 @@ function revealNextCard() {
     <div class="pack-reveal">${buildCard(card, 'lg')}</div>
     <div class="pack-reveal-info">
       <div class="pack-reveal-name">${card.name}</div>
-      <div class="pack-reveal-meta" style="border-color:${rarityColor(card.rarity)}">${card.rarity} · OVR ${card.ovr}</div>
+      <div class="pack-reveal-meta" style="border-color:${rarityColor(card.rarity)}">${card.rarity} · ${card.coach ? coachPerks(card) : 'OVR ' + card.ovr}</div>
       <button class="btn btn-primary" onclick="revealNextCard()">${last ? 'See all cards →' : 'Next card →'}</button>
     </div>`;
 }
@@ -145,18 +146,20 @@ function showPackSummary() {
 function collectPack() {
   if (!_pack) return;
   const { idx, cards } = _pack;
-  AppState.collection.push(...cards);
+  AppState.collection.push(...cards.filter(c => !c.coach));
+  cards.filter(c => c.coach).forEach(c => addCoach(c.id));
   AppState.packQueue.splice(idx, 1);
   AppState.stats.packsOpened++;
   saveState(AppState);
-  const best = cards[cards.length - 1];
+  const best = cards.filter(c => !c.coach).pop();
+  const coach = cards.find(c => c.coach);
   _pack = null;
   document.getElementById('packOverlay').classList.add('hidden');
   document.querySelectorAll('[data-pack-btn]').forEach(b => b.remove());
   updatePackBadge();
   renderDashboard();
   if (document.getElementById('view-collection').classList.contains('active')) renderCollection();
-  showXPPopup(0, 'Best pull: ' + best.name + ' (' + best.rarity + ', OVR ' + best.ovr + ')');
+  showXPPopup(0, 'Best pull: ' + best.name + ' (' + best.rarity + ', OVR ' + best.ovr + ')' + (coach ? ' + ' + coach.name : ''));
 }
 
 function updatePackBadge() {

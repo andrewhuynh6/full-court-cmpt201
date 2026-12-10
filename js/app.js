@@ -215,6 +215,8 @@ function renderLineup(host) {
         ${coachSlot()}
       </div>
 
+      ${coachSectionHtml()}
+
       <div id="bench-section" style="margin-top:28px">
         <div class="panel-title">Available Cards (${bench.length})</div>
         ${bench.length === 0
