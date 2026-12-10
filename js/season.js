@@ -15,17 +15,21 @@ const ME = 0;   // your index in the league
 
 // Coins come only from wins with at least COINS.need clutch answers right.
 const COINS = { win: 100, need: 2, perStadium: 10 };
-const PRICES = [150, 300, 600];   // cost of levels 1, 2 and 3
+const PRICES = [150, 300, 600, 900, 1200];   // cost of levels 1 to 5
+const RATING_CAP = 3;                         // levels 4 and 5 add rewards and looks, not rating
+const ratingBonus = key => Math.min(upgradeLevel(key), RATING_CAP);
+const winXP = () => SEASON.winXP + 10 * Math.max(0, upgradeLevel('training') - RATING_CAP);
 const UPGRADES = {
-  training: { name: 'Training facility', icon: 'dribbble', levels: ['+1 team rating', '+2 team rating', '+3 team rating'] },
-  stadium:  { name: 'Stadium', icon: 'house', levels: ['+1 rating at home, +10 coins per win', '+2 rating at home, +20 coins per win', '+3 rating at home, +30 coins per win'] },
+  training: { name: 'Training facility', icon: 'dribbble', levels: ['+1 team rating', '+2 team rating', '+3 team rating', 'Weight room: +10 XP per season win', 'Performance lab: +20 XP per season win'] },
+  stadium:  { name: 'Stadium', icon: 'house', levels: ['+1 rating at home, +10 coins per win', '+2 rating at home, +20 coins per win', '+3 rating at home, +30 coins per win',
+    'Big screen and player tunnel: +40 coins per win', 'Championship arena: +50 coins per win'] },
 };
 
 // ── Upgrades ───────────────────────────────────────────────────────
 
 const upgradeLevel = key => AppState.season.upgrades[key];
 const clutchSeconds = () => SEASON.seconds + currentCoach().seconds;
-const gameRating = home => teamOVR(AppState.team) + currentCoach().rating + upgradeLevel('training') + (home ? upgradeLevel('stadium') : 0);
+const gameRating = home => teamOVR(AppState.team) + currentCoach().rating + ratingBonus('training') + (home ? ratingBonus('stadium') : 0);
 const coinsFor = (won, right) => won && right >= COINS.need ? COINS.win + COINS.perStadium * upgradeLevel('stadium') : 0;
 
 // Regular season: you host 4 of the 7 games. In the Cup the higher seed hosts.
@@ -60,7 +64,9 @@ function renderUpgrades(host) {
           : `<button class="btn btn-gold btn-sm" ${S.coins < price ? 'disabled' : ''} onclick="buyUpgrade('${key}', event)">Level ${level + 1} · ${price} coins</button>`}
       </div>`;
     }).join('')}</div>`;
-  Arena.mount(host.querySelector('#arena'), { ...S.upgrades, coach: coachArenaLevel() }, focusUpgrade);
+  const mine = S.cur ? standings(S.cur).find(r => r.i === ME) : null;
+  Arena.mount(host.querySelector('#arena'), { ...S.upgrades, coach: coachArenaLevel() }, focusUpgrade,
+    { ovr: teamOVR(AppState.team), record: mine ? `${mine.w} - ${mine.l}` : '0 - 0' });
 }
 
 // The coach's corner of the arena grows with the rarity of the coach you use.
@@ -324,7 +330,7 @@ function finishGame() {
   cur.game = null;
   touchStreak(AppState);
   AppState.stats.gamesPlayed++;
-  if (won) { AppState.stats.gamesWon++; addXP(AppState, SEASON.winXP); }
+  if (won) { AppState.stats.gamesWon++; addXP(AppState, winXP()); }
 
   if (cur.stage === 'regular') {
     addResult(cur, mine);
@@ -363,7 +369,7 @@ function finishGame() {
   gameShell(`<div class="final-screen" style="padding-top:8px">
       <div class="final-score">${us}–${them}</div>
       <div class="final-grade ${won ? 'A' : 'D'}">${cur.outcome && cur.outcome.champion ? 'CUP CHAMPIONS' : won ? 'WIN' : 'LOSS'}${overtime ? ' · OVERTIME' : ''}</div>
-      <div class="exam-meta">vs ${cur.teams[mine.b].name} · ${right} of ${g.answers.length} clutch questions right${won ? ` · +${SEASON.winXP} XP` : ''}${coins ? ` · +${coins} coins` : ''}</div>
+      <div class="exam-meta">vs ${cur.teams[mine.b].name} · ${right} of ${g.answers.length} clutch questions right${won ? ` · +${winXP()} XP` : ''}${coins ? ` · +${coins} coins` : ''}</div>
       ${won && !coins ? `<div class="exam-meta">Coins need ${COINS.need} or more right.</div>` : ''}
       ${promoted ? `<div class="exam-meta">You move up to ${DIVISIONS[S.division].name}.</div>` : ''}
       <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:16px">

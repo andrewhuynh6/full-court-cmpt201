@@ -6,6 +6,10 @@ const Arena = (() => {
   let renderer, scene, camera, content, host, resizer, frame = null;
   let azimuth = -0.22, drag = null, pick = null, drops = [], seen = null;
   const mats = new Map();
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let ticks = [], info = {}, tour = null, lastFrame = 0, onScreen = true, watcher = null, big = false;
+  // Anything that moves registers here; seconds since the page opened are passed in.
+  const animate = (group, fn) => (group.userData.ticks || (group.userData.ticks = [])).push(fn);
 
   const mat = color => {
     if (!mats.has(color)) mats.set(color, new THREE.MeshLambertMaterial({ color }));
@@ -60,6 +64,54 @@ const Arena = (() => {
       box(g, 0.5, 0.45, 0.35, colors[(i + row * 2) % colors.length], sx, top, z);
       ball(g, 0.2, '#c98e62', sx, top + 0.45, z);
     }
+  }
+
+  // A flat panel drawn on a canvas that can be repainted while the arena is open.
+  function screenPanel(g, w, h, x, y, z, paint) {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = Math.round(512 * h / w);
+    const ctx = c.getContext('2d'), texture = new THREE.CanvasTexture(c);
+    const show = t => { paint(ctx, c.width, c.height, t); texture.needsUpdate = true; };
+    show(0);
+    add(g, new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: texture }), x, y, z);
+    return show;
+  }
+  const words = (ctx, W, H, lines) => {
+    ctx.fillStyle = '#0b1020'; ctx.fillRect(0, 0, W, H);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    lines.forEach(([text, size, color, y]) => {
+      ctx.fillStyle = color; ctx.font = `${Math.round(H * size)}px 'Bebas Neue', sans-serif`; ctx.fillText(text, W / 2, H * y);
+    });
+  };
+  const glow = (g, geometry, color, x, y, z, opacity = 1) =>
+    add(g, geometry, new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, depthWrite: opacity === 1, side: THREE.DoubleSide }), x, y, z);
+
+  function bouncingFans(g, row, x, z, width) {   // a stand whose crowd jumps in a wave
+    const section = new THREE.Group();
+    stand(section, x, z, width, row);
+    const fans = section.children.slice(1).map((mesh, i) => ({ mesh, y: mesh.position.y, phase: mesh.position.x * 0.7 }));
+    g.add(section);
+    animate(g, t => fans.forEach(f => { f.mesh.position.y = f.y + Math.max(0, Math.sin(t * 5 - f.phase)) * 0.28; }));
+  }
+
+  function shot(g, from, to, peak, period, offset = 0) {   // a ball that keeps arcing from one point to another
+    const b = ball(g, 0.28, '#ea580c', from[0], from[1], from[2]);
+    animate(g, t => {
+      const k = ((t + offset) % period) / period;
+      b.position.set(from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k + peak * 4 * k * (1 - k), from[2] + (to[2] - from[2]) * k);
+    });
+  }
+
+  function runner(g, x, z, shirt, speed) {      // treadmill and a player jogging on it
+    box(g, 0.9, 0.25, 2, '#111827', x, 0, z);
+    box(g, 0.12, 1.3, 0.12, '#9ca3af', x - 0.4, 0, z - 0.9);
+    box(g, 0.12, 1.3, 0.12, '#9ca3af', x + 0.4, 0, z - 0.9);
+    box(g, 0.9, 0.35, 0.15, '#2563eb', x, 1.25, z - 0.9);
+    const jogger = new THREE.Group();
+    person(jogger, 0, 0, shirt, 0.8);
+    jogger.position.set(x, 0.25, z + 0.2);
+    g.add(jogger);
+    animate(g, t => { jogger.position.y = 0.25 + Math.abs(Math.sin(t * speed)) * 0.16; jogger.rotation.z = Math.sin(t * speed) * 0.05; });
   }
 
   // ── Free from the start (looks only, no perks) ───────────────────
@@ -119,8 +171,43 @@ const Arena = (() => {
         pole(g, 0.1, 1.7, '#4b5563', 10.8, 0.5, 3.4);
         add(g, new THREE.CylinderGeometry(1.05, 0.25, 1.1, 16, 1, true),
           new THREE.MeshLambertMaterial({ color: '#e5e7eb', wireframe: true }), 10.8, 2.7, 3.4);
-        ball(g, 0.28, '#ea580c', 10.8, 2.5, 3.4);
         hoop(g, 15, 3.4, -1);
+        shot(g, [10.8, 2.6, 3.4], [14.3, 2.7, 3.4], 1.6, 1.5);
+        shot(g, [10.8, 2.6, 3.4], [14.3, 2.7, 3.4], 1.6, 1.5, 0.75);
+      },
+      g => {   // level 4: weight room with squat racks and treadmills
+        box(g, 5, 0.08, 6.4, '#111827', 19, 0, -1.4);
+        box(g, 5, 1.6, 0.15, '#7c2d12', 19, 0, -4.65);
+        [17.6, 20.2].forEach(x => {
+          [-0.7, 0.7].forEach(dx => box(g, 0.14, 2.3, 0.14, '#ef4444', x + dx, 0, -3.5));
+          box(g, 2, 0.1, 0.1, '#d1d5db', x, 1.7, -3.5);
+          [-1, 1].forEach(dx => add(g, new THREE.CylinderGeometry(0.4, 0.4, 0.16, 18), mat('#1f2937'), x + dx, 1.75, -3.5).rotation.z = Math.PI / 2);
+          box(g, 0.6, 0.45, 1.5, '#374151', x, 0, -2.2);
+        });
+        runner(g, 17.8, 0.4, '#c2410c', 9);
+        runner(g, 20, 0.4, '#1d4ed8', 11);
+      },
+      g => {   // level 5: practice court, recovery pool and a heart-rate screen
+        box(g, 8.4, 0.05, 5.4, '#d9a05b', 16, 0, -8.6);
+        box(g, 2.6, 0.02, 2.4, '#c2410c', 18.8, 0.05, -8.6);
+        hoop(g, 20, -8.6, -1);
+        person(g, 13.4, -8.6, '#7e22ce');
+        shot(g, [13.6, 2.4, -8.6], [19.3, 2.9, -8.6], 2.6, 1.8);
+        box(g, 4.4, 0.6, 3.2, '#e5e7eb', 19.2, 0, 4.8);
+        const water = glow(g, new THREE.BoxGeometry(3.9, 0.1, 2.7), '#38bdf8', 19.2, 0.62, 4.8, 0.85);
+        animate(g, t => { water.position.y = 0.62 + Math.sin(t * 2.4) * 0.04; });
+        [17.6, 20.8].forEach(x => pole(g, 0.08, 2.2, '#6b7280', x, 0, 2.4));
+        const beat = screenPanel(g, 3.6, 1.7, 19.2, 3, 2.4, (ctx, W, H, t) => {
+          words(ctx, W, H, [['PERFORMANCE LAB', 0.2, '#5eead4', 0.16]]);
+          ctx.strokeStyle = '#4ade80'; ctx.lineWidth = 6; ctx.beginPath();
+          for (let x = 0; x <= W; x += 8) {
+            const p = ((x + t * 180) % 170) / 170;
+            const y = H * 0.66 - (p > 0.42 && p < 0.5 ? H * 0.34 : p >= 0.5 && p < 0.58 ? -H * 0.2 : 0);
+            x ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+          }
+          ctx.stroke();
+        });
+        animate(g, beat);
       },
     ],
     stadium: [
@@ -143,13 +230,64 @@ const Arena = (() => {
           add(g, new THREE.BoxGeometry(1.3, 0.6, 0.4), new THREE.MeshBasicMaterial({ color: '#fde68a' }), x, 6.4, z);
         });
       },
+      g => {   // level 4: upper deck, live big screen and a player tunnel
+        [-6.7, 6.7].forEach(x => { bouncingFans(g, 3, x, -9.6, 5.6); bouncingFans(g, 4, x, -10.65, 5.6); });
+        [-4.2, 4.2].forEach(x => pole(g, 0.2, 6.2, '#4b5563', x, 0, -11.4));
+        box(g, 10, 3.4, 0.4, '#111827', 0, 5.6, -11.5);
+        const board = screenPanel(g, 9.6, 3, 0, 7.3, -11.28, (ctx, W, H, t) => {
+          const page = Math.floor(t / 3) % 3;
+          words(ctx, W, H, page === 0 ? [['YOUR FIVE', 0.24, '#fdba74', 0.22], [String(info.ovr || ''), 0.6, '#ffffff', 0.65]]
+            : page === 1 ? [['SEASON', 0.24, '#fdba74', 0.22], [info.record || '0 - 0', 0.6, '#ffffff', 0.65]]
+              : [['MAKE', 0.4, '#ffffff', 0.3], ['SOME NOISE!', 0.4, '#fb923c', 0.72]]);
+        });
+        animate(g, board);
+        [-1.1, 1.1].forEach(dx => box(g, 0.5, 2.3, 1.2, '#c2410c', 10.4 + dx, 0, -6.6));
+        box(g, 2.7, 0.55, 1.2, '#c2410c', 10.4, 2.3, -6.6);
+        glow(g, new THREE.PlaneGeometry(1.7, 2.3), '#020617', 10.4, 1.15, -6.9);
+        const walker = new THREE.Group();
+        person(walker, 0, 0, '#f97316', 0.85);
+        g.add(walker);
+        animate(g, t => { const k = (t / 5) % 1; walker.position.set(10.4 - Math.max(0, k - 0.4) * 5, Math.abs(Math.sin(t * 7)) * 0.1, -6.8 + Math.min(k, 0.4) * 6); });
+      },
+      g => {   // level 5: banners, light ribbons, sweeping spotlights, courtside seats and confetti
+        box(g, 20, 0.2, 0.2, '#6b7280', 0, 10.2, -12);
+        [-9.8, 9.8].forEach(x => pole(g, 0.16, 10.4, '#6b7280', x, 0, -12));
+        ['2026', 'CUP', 'CUP', 'CUP', '201'].forEach((text, i) => banner(g, text, 1.8, 1.1, -7 + i * 3.5, 9.55, -11.85));
+        const ribbon = [];
+        for (let i = 0; i < 20; i++) ribbon.push(glow(g, new THREE.BoxGeometry(0.78, 0.3, 0.12), '#fb923c', -7.6 + i * 0.8, 0.2, -5.35));
+        for (let i = 0; i < 12; i++) ribbon.push(glow(g, new THREE.BoxGeometry(0.12, 0.3, 0.78), '#fb923c', -8.7, 0.2, -4.4 + i * 0.8));
+        animate(g, t => ribbon.forEach((r, i) => r.material.color.setHSL((i / 18 + t * 0.35) % 1, 0.85, 0.55)));
+        [[-12.6, -9.8, '#fde68a'], [15.4, -9.8, '#93c5fd'], [-12.6, 7, '#fca5a5'], [15.4, 7, '#86efac']].forEach(([x, z, color], i) => {
+          const arm = new THREE.Group();
+          arm.position.set(x, 6.3, z);
+          const beam = glow(arm, new THREE.ConeGeometry(1.5, 8, 20, 1, true), color, 0, -4, 0, 0.12);
+          beam.raycast = () => {};
+          g.add(arm);
+          animate(g, t => { arm.rotation.z = (x < 0 ? 0.75 : -0.75) + Math.sin(t * 0.9 + i) * 0.3; arm.rotation.x = (z < 0 ? -0.6 : 0.5) + Math.cos(t * 0.7 + i * 2) * 0.2; });
+        });
+        for (let i = 0; i < 7; i++) {
+          box(g, 0.6, 0.35, 0.5, '#7f1d1d', 1.6 + i * 1, 0, 6);
+          person(g, 1.6 + i * 1, 6.05, ['#facc15', '#f8fafc', '#38bdf8'][i % 3], 0.5);
+        }
+        pole(g, 0.45, 0.7, '#e5e7eb', 10.4, 0, 6.4);
+        pole(g, 0.12, 0.5, '#facc15', 10.4, 0.7, 6.4);
+        add(g, new THREE.CylinderGeometry(0.45, 0.18, 0.7, 18), mat('#facc15'), 10.4, 1.55, 6.4);
+        const bits = Array.from({ length: 90 }, (_, i) => {
+          const bit = glow(g, new THREE.PlaneGeometry(0.16, 0.24), ['#facc15', '#fb923c', '#38bdf8', '#f472b6', '#4ade80'][i % 5],
+            -9 + (i * 7.3) % 18, 0, -5 + (i * 3.7) % 10);
+          bit.raycast = () => {};
+          return bit;
+        });
+        animate(g, t => bits.forEach((b, i) => { b.position.y = 9 - ((t * (0.9 + (i % 4) * 0.2) + i * 0.37) % 8.8); b.rotation.set(t * 2 + i, t * 3 + i, 0); }));
+      },
     ],
   };
 
   // The court, plus a floor patch per upgrade so there is something to tap from the start.
   function court() {
     const base = new THREE.Group();
-    box(base, 29.5, 0.3, 18.6, '#4b5563', 1.4, -0.32, -1.3);
+    if (big) box(base, 37, 0.3, 22.4, '#4b5563', 3.9, -0.32, -2.8);
+    else box(base, 29.5, 0.3, 18.6, '#4b5563', 1.4, -0.32, -1.3);
     box(base, 16.6, 0.04, 10.6, '#9a3412', 0, 0, 0);
     box(base, 16, 0.02, 10, '#d9a05b', 0, 0.04, 0);
     const line = (w, d, x, z) => box(base, w, 0.01, d, '#fff7ed', x, 0.06, z);
@@ -180,12 +318,14 @@ const Arena = (() => {
   function build(levels) {
     if (content) {
       scene.remove(content);
-      content.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+      content.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.map) o.material.map.dispose(); });
     }
     content = new THREE.Group();
+    ticks = [];
+    big = Math.max(levels.training, levels.stadium) >= 3;
     content.add(court());
     drops = [];
-    const animate = seen && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const dropping = seen && !still.matches;
     Object.keys(PARTS).forEach(key => {
       const zone = new THREE.Group();
       zone.userData.zone = key;
@@ -196,8 +336,11 @@ const Arena = (() => {
         if (i > levels[key]) return;
         const part = new THREE.Group();
         make(part);
-        if (i === levels[key]) ghost(part);
-        else if (animate && i >= seen[key]) drops.push(part);
+        if (i === levels[key]) ghost(part);                    // the preview of the next level stays still
+        else {
+          ticks.push(...(part.userData.ticks || []));
+          if (dropping && i >= seen[key]) drops.push(part);
+        }
         zone.add(part);
       });
       content.add(zone);
@@ -214,15 +357,54 @@ const Arena = (() => {
     renderer.setSize(w, h, false);
     camera.aspect = aspect;
     camera.updateProjectionMatrix();
-    const radius = CAMERA.radius * Math.max(1, 1.85 / aspect), [x, y, z] = CAMERA.target, flat = radius * Math.cos(CAMERA.elevation);
-    camera.position.set(x + flat * Math.sin(azimuth), y + radius * Math.sin(CAMERA.elevation), z + flat * Math.cos(azimuth));
+    const view = tour ? tourView() : { target: home().target, radius: home().radius, elevation: CAMERA.elevation, turn: azimuth };
+    const radius = view.radius * Math.max(1, 1.85 / aspect), [x, y, z] = view.target, flat = radius * Math.cos(view.elevation);
+    camera.position.set(x + flat * Math.sin(view.turn), y + radius * Math.sin(view.elevation), z + flat * Math.cos(view.turn));
     camera.lookAt(x, y, z);
     return true;
+  }
+  const home = () => big ? { radius: 41, target: [3.2, 0.8, -2.4] } : { radius: CAMERA.radius, target: CAMERA.target };
+
+  // Overview, then a closer look at each area, then back.
+  const STOP_SECONDS = 3.2;
+  function stops() {
+    const all = { ...home(), elevation: CAMERA.elevation, turn: -0.22 };
+    return [all,
+      { target: [0, 2.5, -8], radius: 22, elevation: 0.42, turn: 0.35 },
+      { target: [big ? 17 : 11.5, 1, big ? -3 : 0.5], radius: 17, elevation: 0.7, turn: -0.55 },
+      { target: [-4, 1, 5.5], radius: 11, elevation: 0.45, turn: 0.2 },
+      { target: [0, 1, 0], radius: 24, elevation: 0.32, turn: 0.95 },
+      all];
+  }
+  function tourView() {
+    const list = stops(), at = (performance.now() - tour) / 1000 / STOP_SECONDS, i = Math.floor(at);
+    if (i >= list.length - 1) { stopTour(); return list[list.length - 1]; }
+    const k = Math.min(1, (at - i) * 1.6), e = k * k * (3 - 2 * k), a = list[i], b = list[i + 1];
+    const mix = (p, q) => p + (q - p) * e;
+    return { target: a.target.map((v, n) => mix(v, b.target[n])), radius: mix(a.radius, b.radius), elevation: mix(a.elevation, b.elevation), turn: mix(a.turn, b.turn) };
+  }
+  function stopTour() {
+    tour = null;
+    const button = host && host.querySelector('.arena-tour');
+    if (button) button.textContent = 'Tour';
+  }
+  function toggleTour() {
+    if (tour) stopTour();
+    else {
+      tour = performance.now();
+      host.querySelector('.arena-tour').textContent = 'Stop';
+    }
+    redraw();
   }
 
   function draw(now) {
     frame = null;
-    if (!host || !host.isConnected || !aim()) return;
+    if (!host || !host.isConnected) return;
+    const lively = (ticks.length && !still.matches) || tour;
+    if (lively && now - lastFrame < 30) { redraw(); return; }   // about 30 frames a second is plenty here
+    lastFrame = now;
+    if (!aim()) return;
+    if (!still.matches) ticks.forEach(tick => tick(now / 1000));
     let moving = false;
     drops.forEach(part => {
       if (!part.userData.start) part.userData.start = now;
@@ -231,7 +413,8 @@ const Arena = (() => {
       if (t < 1) moving = true;
     });
     renderer.render(scene, camera);
-    if (moving) redraw(); else drops = [];
+    if (!moving) drops = [];
+    if (moving || (lively && onScreen)) redraw();
   }
   function redraw() { if (!frame) frame = requestAnimationFrame(draw); }
 
@@ -263,6 +446,7 @@ const Arena = (() => {
       const dx = e.clientX - drag.x;
       if (Math.hypot(dx, e.clientY - drag.y) > 6) drag.moved = true;
       if (!drag.moved) return;
+      stopTour();
       azimuth = Math.max(-CAMERA.turn, Math.min(CAMERA.turn, drag.from - dx * 0.006));
       redraw();
     });
@@ -277,7 +461,7 @@ const Arena = (() => {
   }
 
   // Puts the arena into el. One renderer is reused, so re-rendering the page does not pile up WebGL contexts.
-  async function mount(el, levels, onPick) {
+  async function mount(el, levels, onPick, details = {}) {
     try {
       await Lab.loadThree();
       if (!el.isConnected) return;
@@ -288,9 +472,22 @@ const Arena = (() => {
     }
     host = el;
     pick = onPick;
+    info = details;
+    tour = null;
+    onScreen = true;
+    if (watcher) watcher.disconnect();
+    if (window.IntersectionObserver) {
+      watcher = new IntersectionObserver(([entry]) => { onScreen = entry.isIntersecting; if (onScreen) redraw(); });
+      watcher.observe(el);
+    }
     const grew = !!seen && Object.keys(levels).some(k => levels[k] > seen[k]);
     el.textContent = '';
     el.appendChild(renderer.domElement);
+    const button = document.createElement('button');
+    button.className = 'btn btn-secondary btn-sm arena-tour';
+    button.textContent = 'Tour';
+    button.onclick = toggleTour;
+    el.appendChild(button);
     renderer.domElement.setAttribute('aria-label',
       `Your arena: coach level ${levels.coach}, training facility level ${levels.training}, stadium level ${levels.stadium}`);
     if (resizer) { resizer.disconnect(); resizer.observe(el); }
