@@ -44,6 +44,7 @@ const Lab = (function () {
       this.userT = -1e9; this.tween = null; this.snapTh = null; this.fpt = null; this.followObj = null;
       try { this.auto = localStorage.getItem('fc_autocam') !== '0'; } catch (e) { this.auto = true; }
       this.theme = '';
+      this.calm = true;      // Watch mode: hold a wide overview; setBuild() changes this
       this.grid = null;
       this.bindInput();
       this.loop = this.loop.bind(this);
@@ -362,7 +363,7 @@ const Lab = (function () {
         if (u >= 1) this.tween = null;
       } else {
         if (this.snapTh != null) { o.th += (this.snapTh - o.th) * ease; if (Math.abs(this.snapTh - o.th) < 0.002) { o.th = this.snapTh; this.snapTh = null; } }
-        if (this.auto && this.base && now - this.userT > 4500) {
+        if (this.auto && !this.calm && this.base && now - this.userT > 4500) {
           let f = null; const fo = this.followObj;
           if (fo && fo.parent) f = fo.position; else if (this.fpt && performance.now() < this.fpt.until) f = this.fpt;
           const b = this.base;
@@ -370,10 +371,11 @@ const Lab = (function () {
           o.r += ((f ? b.r * 0.72 : b.r) - o.r) * ease * 0.6;
         }
       }
-      const asp = this.asp, fit = asp < 1.5 ? 1.5 / asp : 1, hh = o.r * 0.43 * fit, cam = this.camera;
+      const asp = this.asp, fit = asp < 1.5 ? 1.5 / asp : 1, hh = o.r * 0.43 * fit * (window.innerWidth < 600 ? 1.1 : this.calm || this.w < 700 ? 1.22 : 1), cam = this.camera;
       cam.left = -hh * asp; cam.right = hh * asp; cam.top = hh; cam.bottom = -hh; cam.updateProjectionMatrix();
-      cam.position.set(o.tx + 160 * Math.sin(o.ph) * Math.sin(o.th), o.ty + 160 * Math.cos(o.ph), o.tz + 160 * Math.sin(o.ph) * Math.cos(o.th));
-      cam.lookAt(o.tx, o.ty, o.tz);
+      const ly = o.ty + (this.calm ? 1.4 : 0);            // Watch mode sits the scene a little lower so tall models fit
+      cam.position.set(o.tx + 160 * Math.sin(o.ph) * Math.sin(o.th), ly + 160 * Math.cos(o.ph), o.tz + 160 * Math.sin(o.ph) * Math.cos(o.th));
+      cam.lookAt(o.tx, ly, o.tz);
       this.renderer.render(this.scene, this.camera);
     }
   }
@@ -382,22 +384,28 @@ const Lab = (function () {
   function shellHTML() {
     return `<div class="page-wrap lab-page">
       <div class="page-hdr"><h2>Visualize 3D</h2>
-        <p>Build a program one system call at a time and watch it run. Drag to rotate, scroll or pinch to zoom, double-click to reset the view.</p></div>
+        <p>Pick an example and press Play. Drag the scene to turn it.</p></div>
       <div class="seg" id="labTabs">${MODES.map(m => `<button class="seg-btn" data-mode="${m.id}">${icon(m.icon, 18)} ${m.title}</button>`).join('')}</div>
       <div class="lab-grid">
-        <div class="lab-stage"><div class="lab-canvas" id="labCanvas"></div>
-          <div class="lab-hud" id="labHud"></div>
-          <div class="lab-say" id="labSay" hidden></div>
-          <button class="btn btn-secondary btn-sm lab-resetview" id="labRV">Reset view</button>
-          <div class="lab-views" id="labViews"></div></div>
+        <div class="lab-main">
+          <div class="lab-stage"><div class="lab-canvas" id="labCanvas"></div>
+            <div class="lab-hud" id="labHud"></div>
+            <div class="lab-corner"><button class="btn btn-secondary btn-sm" id="labKey" aria-pressed="false" title="What the colours mean">? Key</button>
+              <button class="btn btn-secondary btn-sm" id="labRV">Reset view</button></div>
+            <div class="lab-views" id="labViews"></div></div>
+          <div class="panel lab-watch">
+            <div class="lab-row"><select id="labPreset" class="lab-input" aria-label="Example"></select>
+              <button class="btn btn-primary btn-sm" id="labPlay">Play</button>
+              <button class="btn btn-secondary btn-sm" id="labStep">Next step</button>
+              <button class="btn btn-secondary btn-sm" id="labReset">Restart</button>
+              <button class="btn btn-secondary btn-sm lab-buildbtn" id="labMode">Build it yourself</button></div>
+            <div class="lab-count" id="labCount"></div>
+            <div class="lab-say" id="labSay" aria-live="polite"></div>
+            <div id="labNote"></div>
+            <div class="lab-desc" id="labDesc"></div>
+          </div>
+        </div>
         <div class="lab-side">
-          <div class="panel lab-preset"><div class="lab-sec-title">Presets</div>
-            <div class="lab-row"><select id="labPreset" class="lab-input"></select></div>
-            <div class="lab-row"><button class="btn btn-primary btn-sm" id="labPlay">Play</button>
-              <button class="btn btn-secondary btn-sm" id="labStep">Step</button>
-              <button class="btn btn-secondary btn-sm" id="labStop">Stop</button>
-              <button class="btn btn-secondary btn-sm" id="labReset">Clear scene</button></div>
-            <div class="lab-desc" id="labDesc"></div></div>
           <div class="lab-tabs2" id="labTabs2"><button data-t="build" class="on">Build with buttons</button><button data-t="code" id="labCodeTab">Type code</button></div>
           <div class="panel" id="labBuild"></div>
           <div class="panel" id="labEditor" hidden>
@@ -427,8 +435,9 @@ const Lab = (function () {
         this.msgs.unshift({ text, kind });
         this.msgs = this.msgs.slice(0, 5);
         $('labMsgs').innerHTML = this.msgs.map(m => `<div class="lab-m ${m.kind}">${m.text}</div>`).join('');
+        if (kind !== 'info') $('labNote').innerHTML = `<div class="lab-m ${kind}">${text}</div>`;
       },
-      clearMsgs() { this.msgs = []; $('labMsgs').innerHTML = '<div class="lab-empty">Errors and hints show up here.</div>'; },
+      clearMsgs() { this.msgs = []; $('labMsgs').innerHTML = '<div class="lab-empty">Errors and hints show up here.</div>'; $('labNote').innerHTML = ''; },
       hud(html) { $('labHud').innerHTML = html; },
       setCode(html) { $('labCode').innerHTML = html || '<span class="lab-empty">Nothing yet. Press a button.</span>'; },
       esc,
@@ -468,8 +477,15 @@ const Lab = (function () {
     el.innerHTML = h + '</svg>'; el._q = q; el.scrollTop = el.scrollHeight;
   }
 
-  function say(t) { const el = document.getElementById('labSay'); if (!el) return; el.hidden = !t; el.innerHTML = t ? esc(t) : ''; }
-  function stopScript() { if (script && script.timer) clearTimeout(script.timer); script = null; say(''); }
+  const IDLE = 'Press Play, or Next step to go one at a time.';
+  const DONE = 'Done. Press Play to watch it again, or pick another example.';
+  function say(t) { const el = document.getElementById('labSay'); if (el) el.textContent = t || IDLE; }
+  function setCount() {
+    const el = document.getElementById('labCount'), play = document.getElementById('labPlay');
+    if (play) play.textContent = script && script.auto ? 'Pause' : 'Play';
+    if (el) el.textContent = script && script.n ? `Step ${script.n} of ${script.total}` : '';
+  }
+  function stopScript() { if (script && script.timer) clearTimeout(script.timer); script = null; say(''); setCount(); }
 
   function fillPresets() {
     const sel = document.getElementById('labPreset');
@@ -487,24 +503,57 @@ const Lab = (function () {
     stopScript(); if (inst.codeApi) inst.codeApi.stop();
     const p = ps[+document.getElementById('labPreset').value || 0];
     inst.reset(); ctx.clearMsgs();
-    script = { steps: p.steps(), i: 0, timer: null, auto };
-    if (auto) runNext(); else stepNext();
+    const steps = p.steps();
+    script = { steps, i: 0, n: 0, total: steps.filter(x => x.say).length, timer: null, auto };
+    if (auto) runNext(); else runGroup();
+  }
+  // Runs the next step. A step without its own sentence belongs to the one before it.
+  function runStep() {
+    const st = script.steps[script.i++];
+    if (st.say) { script.n++; say(st.say); }
+    st.do(); setCount();
+    return st;
+  }
+  function finish() { const total = script.total; script = null; say(DONE); setCount(); document.getElementById('labCount').textContent = `Step ${total} of ${total}`; }
+  // "Next step": one sentence, plus the silent steps that go with it.
+  function runGroup() {
+    if (!script) return;
+    if (inst.busy && inst.busy()) { script.timer = setTimeout(runGroup, 200); return; }
+    script.timer = null;
+    const st = script.steps[script.i];
+    if (!st) { finish(); return; }
+    runStep();
+    const next = script.steps[script.i];
+    if (next && !next.say) script.timer = setTimeout(runGroup, st.wait || 600);
   }
   function stepNext() {
     if (!script) { startScript(false); return; }
-    const st = script.steps[script.i];
-    if (!st) { say('Preset finished. Now try your own calls, or press Play to watch it again.'); script = null; return; }
-    script.i++; say(st.say); st.do();
+    if (script.auto) { script.auto = false; clearTimeout(script.timer); script.timer = null; }
+    else if (script.timer) return;          // still finishing the current step
+    runGroup(); setCount();
+  }
+  function playPause() {
+    if (!script) { startScript(true); return; }
+    clearTimeout(script.timer); script.timer = null;
+    script.auto = !script.auto;
+    if (script.auto) runNext(); else setCount();
   }
   function runNext() {
     if (!script) return;
     if (inst.busy && inst.busy()) { script.timer = setTimeout(runNext, 200); return; }
-    const st = script.steps[script.i];
-    if (!st) { say('Preset finished. Now try your own calls, or press Play to watch it again.'); script = null; return; }
-    script.i++; say(st.say); st.do();
+    if (!script.steps[script.i]) { finish(); return; }
+    const st = runStep();
     script.timer = setTimeout(runNext, st.wait || 1100);
   }
 
+  // Watch is the simple default; Build shows the controls, code, messages and sequence diagram.
+  function setBuild(on) {
+    const page = document.querySelector('.lab-page');
+    page.classList.toggle('build', on);
+    document.getElementById('labMode').textContent = on ? 'Back to simple view' : 'Build it yourself';
+    if (world) { world.calm = !on; world.resetView(); }
+    if (!on && cStarted && inst && inst.codeApi) { inst.codeApi.stop(); cStarted = false; showView(false); }
+  }
 
   // ── Code tab ─────────────────────────────────────────────────────
   const $id = id => document.getElementById(id);
@@ -604,11 +653,12 @@ const Lab = (function () {
     if (!v.dataset.ready) {
       v.innerHTML = shellHTML(); v.dataset.ready = '1';
       v.querySelectorAll('#labTabs .seg-btn').forEach(b => b.onclick = () => { if (b.dataset.mode !== curId) open(b.dataset.mode); });
-      document.getElementById('labPlay').onclick = () => startScript(true);
+      document.getElementById('labPlay').onclick = () => playPause();
       document.getElementById('labStep').onclick = () => stepNext();
-      document.getElementById('labStop').onclick = () => { stopScript(); };
       document.getElementById('labReset').onclick = () => { stopScript(); ctx.clearMsgs(); inst.reset(); };
-      document.getElementById('labPreset').onchange = () => { stopScript(); updateDesc(); };
+      document.getElementById('labPreset').onchange = () => { stopScript(); ctx.clearMsgs(); inst.reset(); updateDesc(); };
+      document.getElementById('labMode').onclick = () => setBuild(!document.querySelector('.lab-page').classList.contains('build'));
+      document.getElementById('labKey').onclick = e => { const on = document.getElementById('labHud').classList.toggle('key'); e.currentTarget.setAttribute('aria-pressed', on); };
       document.querySelectorAll('#labTabs2 button').forEach(b => b.onclick = () => setTab(b.dataset.t));
       $id('labEx').onchange = e => { const api = inst.codeApi; $id('labTA').value = api.samples[+e.target.value].code; codeText[curId] = $id('labTA').value; if (cStarted) { api.stop(); cStarted = false; showView(false); } showErrors([]); };
       $id('labTA').oninput = () => { codeText[curId] = $id('labTA').value; };
@@ -630,6 +680,8 @@ const Lab = (function () {
       try { await loadThree(); } catch (e) { stage.innerHTML = '<div class="lab-loading">Could not load three.js (needs internet). Reload to retry.</div>'; return; }
       stage.innerHTML = '';
       world = new World(stage);
+      const on = document.querySelector('.lab-page').classList.contains('build');
+      world.calm = !on;
     }
     if (!inst) open(curId || MODES[0].id);
   }

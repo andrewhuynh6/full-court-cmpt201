@@ -690,6 +690,24 @@ const VIZ = (() => {
     next.forEach(el => { if (el.parentNode !== g || el !== g.lastElementChild) g.appendChild(el); });
   }
 
+  // Objects the 3D view stands next to a box: [title of the box, object, side]. Only where there is free room.
+  const PROPS = {
+    tcpflow:   [[/^Server$/, 'server'], [/^Client$/, 'laptop']],
+    mutex:     [[/^mutex/, 'lock', 'left']],
+    condvar:   [[/^mutex/, 'lock', 'left']],
+    deadlock:  [[/^Lock M/, 'lock', 'right']],
+    fdtable:   [[/^terminal/, 'laptop', 'right'], [/^log\.txt/, 'disk', 'right']],
+    links:     [[/^file data/, 'disk', 'below']],
+    offset:    [[/^data\.txt/, 'disk', 'below']],
+    mmap:      [[/^data\.bin/, 'disk']],
+    bufio:     [[/^Your program/, 'laptop']],
+    clients:   [[/^one (server )?process/i, 'server']],
+    osstack:   [[/^Applications/, 'laptop', 'left'], [/^Hardware/, 'server', 'left']],
+    certchain: [[/^Your OS/, 'laptop'], [/^Instagram/, 'server']],
+    keys:      [[/^secret key/, 'key'], [/^public key/, 'key', 'left'], [/^Bob's public key/, 'key', 'right'], [/^private key/, 'key-private', 'left']],
+    sign:      [[/^sig = Sign/, 'key-private'], [/^(public key|check sig with)/, 'key']],
+  };
+
   function mount(el, name) {
     const def = DEFS[name];
     if (!def) return;
@@ -699,7 +717,7 @@ const VIZ = (() => {
       <div class="viz-title">${def.title}</div>
       <button class="btn btn-secondary btn-sm viz-expand" data-a="expand">Full screen</button>
       <div class="viz-stage"><svg viewBox="${def.vb}" role="img" aria-label="${def.title}"><defs>${defs}</defs><g class="vz-g"></g></svg><div class="viz-3d" hidden></div></div>
-      <div class="viz-hint3d" hidden>Raised, coloured boxes are what matters in this step. Drag to rotate, double-click to reset.</div>
+      <div class="viz-hint3d" hidden>An orange dot follows what is new in each step. Drag to rotate, double-click to reset.</div>
       <div class="viz-cap" aria-live="polite"></div>
       <div class="viz-ctl">
         <button class="btn btn-secondary btn-sm" data-a="back">Back</button>
@@ -727,7 +745,7 @@ const VIZ = (() => {
       Lab.loadThree().then(() => {
         if (!el.isConnected && !host.isConnected) return;
         host.hidden = false;
-        view = VIZ3D.create(host, def.vb);
+        view = VIZ3D.create(host, def.vb, { props: PROPS[name] });
         modeBtn.hidden = false;
         setMode(prefersFlat());
       }).catch(() => { host.hidden = true; });

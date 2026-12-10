@@ -311,7 +311,7 @@ Lab.register({
           { say: 'T2 adds 1 to its stale 0 and stores: counter = 1 again. T1\'s update is lost!', do: stp(1, 2), wait: 1800 },
           { say: 'Finish the remaining increments.', do: stp(0, 3), wait: 1400 },
           { say: '', do: stp(1, 3), wait: 1400 },
-          { say: 'Expected 4, got 3. Press "Try 300 schedules" to see how often it goes wrong.', do: () => { } }
+          { say: 'Expected 4, got 3. Build it yourself has "Try 300 schedules" to show how often it goes wrong.', do: () => { } }
         ]
       },
       {
@@ -331,7 +331,7 @@ Lab.register({
           { say: 'T2 locks m2.', do: stp(1) },
           { say: 'T1 wants m2, but T2 holds it. T1 blocks.', do: stp(0), wait: 1300 },
           { say: 'T2 wants m1, but T1 holds it. T2 blocks. Each waits for the other forever.', do: stp(1), wait: 1500 },
-          { say: 'Fix: every thread locks in the same global order (m1, then m2). Check the "Static checks" panel: it flagged the inversion before you even ran it.', do: () => { } }
+          { say: 'Fix: every thread locks in the same global order (m1, then m2). The static checks (in Build it yourself) flag this inversion before you even run it.', do: () => { } }
         ]
       },
       {
@@ -340,7 +340,7 @@ Lab.register({
           { say: 'T1 locks, increments, and forgets to unlock.', do: () => load({ m: 1, t: [['L0', 'inc'], ['L0', 'inc', 'U0']] }), wait: 1500 },
           { say: 'T1 runs to completion while holding m1.', do: stp(0, 4), wait: 1400 },
           { say: 'T2 tries to lock m1 and blocks. T1 is gone, nobody will ever unlock it.', do: stp(1), wait: 1500 },
-          { say: 'The warning panel shows the missing unlock. Rule: every lock needs an unlock on every path (including early returns).', do: () => { } }
+          { say: 'This is a missing unlock. Rule: every lock needs an unlock on every path (including early returns).', do: () => { } }
         ]
       }
     ];

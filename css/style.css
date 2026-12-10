@@ -732,7 +732,7 @@ button.code-line:hover:not(:disabled) { background: rgba(255,255,255,.08); }
 
 /* Full-screen diagram: rotated to landscape on a portrait phone so the whole diagram gets the long edge */
 .viz-full { position: fixed; z-index: 300; top: 0; left: 0; width: 100vh; height: 100vw; background: var(--arena); transform: translateX(100vw) rotate(90deg); transform-origin: top left; display: flex; flex-direction: column; padding: 8px 14px; gap: 0; overflow: hidden; }
-@media (orientation: landscape) { .viz-full { width: 100vw; height: 100vh; transform: none; } }
+@media (orientation: landscape), (min-width: 700px) { .viz-full { width: 100vw; height: 100vh; transform: none; } }
 .viz-full .viz { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 0; padding: 8px 12px; border: 0; background: transparent; }
 .viz-full .viz-title { display: none; }
 .viz-full .viz-stage { flex: 1; min-height: 0; display: flex; }
@@ -875,8 +875,31 @@ table.mini th { font-size: 12px; letter-spacing: 1px; text-transform: uppercase;
 .lchip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; font-size: 12.5px; font-weight: 600; background: var(--panel); border: 1px solid var(--line); color: var(--text); }
 .lchip i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
 .lchip.bad { background: #7f1d1d; border-color: #7f1d1d; color: #fecaca; }
-.lab-say { position: absolute; left: 12px; right: 12px; bottom: 12px; padding: 12px 16px; border-radius: var(--r-md); background: rgba(18,18,22,.92); color: #fff; font-size: 16px; line-height: 1.4; }
-.lab-resetview { position: absolute; right: 12px; top: 12px; }
+.lab-say { font-size: 20px; font-weight: 600; line-height: 1.45; color: var(--white); min-height: 58px; }
+.lab-corner { position: absolute; right: 12px; top: 12px; display: flex; gap: 8px; }
+#labKey[aria-pressed="true"] { border-color: var(--ball); color: var(--ball-text); }
+/* the colour key is hidden until asked for; live values and blocked threads always show */
+.lab-hud:not(.key) .lchip:has(i) { display: none; }
+.lab-hud:not(.key) .lchips:not(:has(.lchip:not(:has(i)))) { display: none; }
+.lab-hud.key { top: 54px; right: 12px; }
+.lab-count { font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); min-height: 20px; margin-top: 8px; }
+.lab-watch .lab-row { margin-top: 0; }
+.lab-watch #labPreset { flex: 1 1 220px; }
+.lab-buildbtn { margin-left: auto; }
+#labNote .lab-m { margin: 8px 0 0; }
+.lab-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+/* Watch mode: just the scene and the story */
+.lab-page:not(.build) { max-width: 1100px; }
+.lab-page:not(.build) .lab-grid { grid-template-columns: minmax(0, 1fr); }
+.lab-page:not(.build) .lab-side, .lab-page:not(.build) .lab-views { display: none; }
+.lab-page:not(.build) .lab-stage { position: relative; top: 0; width: 100%; height: auto; aspect-ratio: 4 / 3; max-height: min(58vh, 600px); min-height: 300px; }
+@media (max-width: 600px) { .lab-page:not(.build) .lab-corner { top: auto; bottom: 10px; } }
+@media (max-width: 900px) {
+  #labTabs { flex-wrap: wrap; overflow: visible; }
+  #labTabs .seg-btn { padding: 8px 9px; font-size: 13.5px; gap: 4px; }
+  .lab-watch #labPreset { flex-basis: 100%; }
+}
+.lab-page:not(.build) .lab-canvas { inset: 0; }
 .lab-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .lab-side .panel { padding: 16px; }
 .lab-sec-title { font-weight: 700; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); margin-bottom: 8px; }
@@ -922,7 +945,7 @@ table.mini th { font-size: 12px; letter-spacing: 1px; text-transform: uppercase;
 }
 @media (max-width: 700px) {
   .lab-hud { right: 12px; top: 48px; }
-  .lab-say { font-size: 14px; padding: 10px 12px; }
+  .lab-say { font-size: 17px; }
   .lab-fields { grid-template-columns: 1fr 1fr; }
 }
 
@@ -968,7 +991,6 @@ table.mini th { font-size: 12px; letter-spacing: 1px; text-transform: uppercase;
 .lab-canvas { inset: 0 0 46px 0; }
 .lab-views { top: auto; bottom: 7px; left: 10px; right: 10px; flex-direction: row; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; align-items: center; justify-content: flex-start; max-height: none; padding-bottom: 2px; }
 .lab-views .lv { flex: 0 0 auto; }
-.lab-say { bottom: 56px; }
 @media (max-width: 700px) { .lab-views { top: auto; max-height: none; } }
 
 /* ── SEASON MODE ─────────────────────────────────────────────── */

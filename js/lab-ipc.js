@@ -263,7 +263,7 @@ Lab.register({
           { say: '', do: P('A', 'close', { fd: 4 }) },
           { say: 'The child reads "hi" fine...', do: P('B', 'read', { fd: 3, n: 8 }) },
           { say: '...then reads again. The buffer is empty, but the CHILD ITSELF still holds a write end, so the kernel must assume more data may come. Blocked forever.', do: P('B', 'read', { fd: 3, n: 8 }), wait: 1500 },
-          { say: 'Fix: the child should close(fd 4) right after fork(). Press "Clear scene" and run the first preset to see the right way.', do: () => { } }
+          { say: 'Fix: the child should close(fd 4) right after fork(). Run the first example to see the right way.', do: () => { } }
         ]
       },
       {

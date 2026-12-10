@@ -229,7 +229,7 @@ Lab.register({
     }
     function hud() {
       const L = [[CLEAN, 'on disk'], [DIRTY, 'dirty (cache only)'], [HOLE, 'hole (zero byte)']].map(([c, t]) => '<span class="lchip"><i style="background:#' + c.toString(16).padStart(6, '0') + '"></i>' + t + '</span>').join('');
-      ctx.hud('<div class="lchips">' + L + '<span class="lchip">cone = file offset</span></div>');
+      ctx.hud('<div class="lchips">' + L + '<span class="lchip"><i></i>cone = file offset</span></div>');
     }
     function ui(force) {
       if (!inst.alive) return;
