@@ -359,6 +359,7 @@ function finishGame() {
   S.coins += coins;
 
   cur.game = null;
+  touchStreak(AppState);
   AppState.stats.gamesPlayed++;
   if (won) { AppState.stats.gamesWon++; addXP(AppState, SEASON.winXP); }
 

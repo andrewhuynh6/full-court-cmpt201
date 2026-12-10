@@ -82,7 +82,7 @@ function renderPlayoffs() {
   v.innerHTML = `
     <div class="topbar"><div class="topbar-title">${icon('trophy', 22)} PLAYOFFS</div></div>
     <div class="page-wrap">
-      <div class="page-hdr"><h2>ROAD TO THE CHAMPIONSHIP</h2>
+      <div class="page-hdr"><h2>Playoffs</h2>
         <p>Finish a topic's lessons, then win its round. Win every round to reach the Championship.</p></div>
       <div class="bracket">
         ${core.map((ch, i) => roundCardHtml(ch, 'ROUND ' + (i + 1))).join('')}
@@ -112,7 +112,7 @@ function showRoundIntro(chId) {
     <div class="topbar"><div class="topbar-title">${icon(ch.icon, 22)} ${ch.bonus ? 'BONUS' : 'ROUND ' + roundNo(ch)}</div>
       <div class="topbar-actions"><button class="btn btn-secondary btn-sm" onclick="renderPlayoffs()">← Back</button></div></div>
     <div class="page-wrap"><div class="step-wrap">
-      <div class="page-hdr"><h2>${ch.title.toUpperCase()}</h2><p>An exam on this whole topic.</p></div>
+      <div class="page-hdr"><h2>${ch.title}</h2><p>An exam on this whole topic.</p></div>
       <div class="panel">
         <ul class="exam-rules">
           <li><strong>${PLAYOFF.roundCount} questions</strong> drawn from every lesson in this topic.</li>
@@ -134,7 +134,7 @@ function showFinalIntro() {
     <div class="topbar"><div class="topbar-title">${icon('trophy', 22)} CHAMPIONSHIP</div>
       <div class="topbar-actions"><button class="btn btn-secondary btn-sm" onclick="renderPlayoffs()">← Back</button></div></div>
     <div class="page-wrap"><div class="step-wrap">
-      <div class="page-hdr"><h2>THE FINAL EXAM</h2><p>Built like the real thing. Write your answers, then grade yourself against model answers.</p></div>
+      <div class="page-hdr"><h2>The final exam</h2><p>Built like the real thing. Write your answers, then grade yourself against model answers.</p></div>
       <div class="panel">
         <ul class="exam-rules">
           <li><strong>${PLAYOFF.shortN} short answers</strong> (2 pts each, 2-3 sentences) and <strong>${PLAYOFF.longN} long answers</strong> (4 pts each, code or reasoning).</li>
@@ -258,7 +258,7 @@ function renderGrading() {
   document.getElementById('view-playoffs').innerHTML = `
     <div class="topbar"><div class="topbar-title">${icon('trophy', 22)} GRADE YOURSELF</div></div>
     <div class="page-wrap"><div class="step-wrap">
-      <div class="page-hdr"><h2>${st.timeUp ? "TIME'S UP. " : ''}GRADE YOUR ANSWERS</h2>
+      <div class="page-hdr"><h2>${st.timeUp ? "Time's up. " : ''}Grade your answers</h2>
         <p>Compare each answer with the model answer, then tick the key points you covered. Be honest: this is how you find what to study.</p></div>
       ${rows.map(({ it, i }, k) => {
         const a = st.answers[i];
@@ -313,6 +313,7 @@ function finishExam() {
     if (!good) missed.push(it);
     if (it.self ? (a && a.ratio !== undefined) : (a !== undefined || st.timeUp)) recordReview(it.q, good);
   });
+  touchStreak(AppState);
   const pct = Math.round(earned / total * 100);
   const passed = pct >= PLAYOFF.passPct;
   const isFinal = st.kind === 'final';

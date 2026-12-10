@@ -157,7 +157,7 @@ function renderChapterList() {
     </div>
     <div class="page-wrap">
       <div class="page-hdr">
-        <h2>LEARN</h2>
+        <h2>Learn</h2>
         <p>Work through each topic. Finishing a topic's lessons unlocks its playoff round.</p>
       </div>
       ${reviewBannerHtml()}
@@ -196,7 +196,7 @@ function showChapter(chId) {
     </div>
     <div class="page-wrap">
       <div class="page-hdr">
-        <h2>${currentChapter.title.toUpperCase()}</h2>
+        <h2>${currentChapter.title}</h2>
         <p>${currentChapter.subtitle}${currentChapter.bonus ? ' · Bonus topic' : ''}</p>
       </div>
       ${currentChapter.lessons.map((lesson, i) => {
@@ -461,7 +461,8 @@ function renderMCQQuestion(sc, mode) {
   sc.innerHTML = `<div class="mcq-wrap">
     <div class="mcq-score-bar">
       <div><div class="mcq-score-num">${mcq.score}/${mcq.questions.length}</div><div class="mcq-score-lbl">Score</div></div>
-      <div class="mcq-topic">${mode === 'quiz' ? `QUIZ · NEED ${quizNeed(mcq.questions.length)}` : mode === 'review' ? 'REVIEW' : 'PRACTICE'}</div>
+      <div class="mcq-mid"><div class="mcq-topic">${mode === 'quiz' ? `Quiz · need ${quizNeed(mcq.questions.length)}` : mode === 'review' ? 'Review' : 'Practice'}</div>
+        <div class="progress-bar"><div class="progress-fill" id="mcq-fill" style="width:${Math.round(mcq.q / mcq.questions.length * 100)}%"></div></div></div>
       <div class="mcq-qnum">${mcq.q+1}/${mcq.questions.length}</div>
     </div>
     <div class="mcq-question">
@@ -478,6 +479,7 @@ function renderMCQQuestion(sc, mode) {
     mcq.answered = true;
     if (ok) mcq.score++;
     recordReview(q, ok);
+    document.getElementById('mcq-fill').style.width = Math.round((mcq.q + 1) / mcq.questions.length * 100) + '%';
     document.getElementById('mcq-next').disabled = false;
   });
 }
@@ -502,6 +504,7 @@ function nextMCQ(mode) {
         xpEarned = XP_REWARDS.practice;
       }
     } else {
+      touchStreak(AppState);
       if (!isQuizDone(AppState, id) && mcq.score >= quizNeed(mcq.questions.length)) {
         markQuiz(AppState, id, mcq.score, mcq.questions.length);
         xpEarned = Math.round(XP_REWARDS.quiz * (mcq.score / mcq.questions.length));

@@ -80,7 +80,7 @@ function renderDrills() {
     <div class="topbar"><div class="topbar-title">${icon('target', 22)} DAILY DRILLS</div>
       ${AppState.packQueue.length ? `<div class="topbar-actions"><button class="btn btn-gold btn-sm" onclick="openPack(0)">Open pack (${AppState.packQueue.length})</button></div>` : ''}</div>
     <div class="page-wrap">
-      <div class="page-hdr"><h2>SIDE TASKS</h2>
+      <div class="page-hdr"><h2>Daily drills</h2>
         <p>Short drills, each worth one pack of ${PACK_SIZE} cards. Harder drills earn better packs. They reset every day. You can retry a drill until you pass, except the Diamond one.</p></div>
       <div class="drill-count">${done} of ${DRILLS.length} cleared today</div>
       <div class="drill-grid">
@@ -187,6 +187,7 @@ function finishDrill(timeUp) {
   stopDrillTimer();
   const { d, ok, need, qs } = drill;
   const passed = ok >= need;
+  touchStreak(AppState);
   let packIdx = -1;
   const s = drillState();
   if (passed && !s.done[d.id]) {

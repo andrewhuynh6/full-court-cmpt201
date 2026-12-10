@@ -22,6 +22,7 @@ const DEFAULT_STATE = {
   review: {},          // { questionId: { miss, streak, last } } missed questions to re-ask
   lessons: {},         // { lessonId: { learn, practice, quiz } }
   chapters: {},        // { chapterId: { completed, gameday } }
+  streak: { count: 0, last: '', freeOn: 0 },   // study days in a row, see touchStreak
   season: { division: 3, cups: {}, cur: null, coins: 0, upgrades: { coach: 0, training: 0, stadium: 0 } },   // see season.js
   stats: {
     totalXP: 0,
@@ -114,6 +115,25 @@ function addXP(state, amount) {
       break;
     }
   }
+  return state;
+}
+
+// Streak: days in a row with a finished quiz, drill or season game. One missed day a week is forgiven.
+const dayNumber = d => Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+
+function streakNow(state, date = new Date()) {
+  const s = state.streak, today = dayNumber(date), gap = s.last === '' ? Infinity : today - Number(s.last);
+  const forgiven = gap === 2 && today - s.freeOn >= 7;
+  return { count: gap <= 1 || forgiven ? s.count : 0, today: gap === 0, forgiven };
+}
+
+function touchStreak(state, date = new Date()) {
+  const s = state.streak, now = streakNow(state, date), today = dayNumber(date);
+  if (now.today) return state;
+  if (now.forgiven) s.freeOn = today;
+  s.count = now.count + 1;
+  s.last = String(today);
+  saveState(state);
   return state;
 }
 
