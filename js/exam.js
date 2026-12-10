@@ -151,7 +151,8 @@ function showFinalIntro() {
 // ── Building and running an exam ───────────────────────────────────
 
 function drawBalanced(groups, n) {
-  const g = shuffled(groups.map(x => shuffled(x)).filter(x => x.length));   // random topic order: more topics than long slots
+  // random topic order (more topics than long slots); within a topic the longest-unseen question is popped first
+  const g = shuffled(groups.map(x => stalestFirst(x, q => q.id).reverse()).filter(x => x.length));
   const out = [];
   let i = 0;
   while (out.length < n && g.some(x => x.length)) {
@@ -163,8 +164,7 @@ function drawBalanced(groups, n) {
 
 function startRound(chId) {
   const ch = CHAPTERS.find(c => c.id === chId);
-  const pool = ch.lessons.flatMap(l => [...(l.practice || []), ...(l.quiz || [])]).filter(q => !isSelfGraded(q));
-  const items = shuffled(pool).slice(0, PLAYOFF.roundCount).map(q => ({ q: shuffleQuestion(q), chId, pts: 1, self: false }));
+  const items = pickExam(ch.lessons, PLAYOFF.roundCount).map(q => ({ q: shuffleQuestion(q), chId, pts: 1, self: false }));
   beginExam({ kind: 'round', chId, title: ch.bonus ? 'BONUS' : 'ROUND ' + roundNo(ch), minutes: PLAYOFF.roundMinutes, items });
 }
 
@@ -177,6 +177,7 @@ function startFinal() {
   const longs = drawBalanced(chs.map(c => (WRITTEN.long || []).filter(q => q.ch === c.id)), PLAYOFF.longN);
   const items = [...shuffled(shorts), ...longs].map(q => ({ q, chId: q.ch, pts: q.type === 'code' || q.long ? 4 : 2, self: true }));
   if (!items.length) return;
+  markSeen(items.map(it => it.q));
   beginExam({ kind: 'final', title: 'CHAMPIONSHIP', minutes: PLAYOFF.finalMinutes, items });
 }
 

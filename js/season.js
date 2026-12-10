@@ -4,7 +4,7 @@
 // AppState.season = { division, cups: { [division]: true once its pack is paid }, cur: season in progress or null,
 //                     coins, upgrades: { coach, training, stadium } (levels 0 to 3, kept across seasons) }
 
-const SEASON = { clutch: 3, points: 4, seconds: 45, swing: 14, perRating: 0.8, maxEdge: 10, winXP: 25 };
+const SEASON = { clutch: 3, points: 4, seconds: 60, swing: 14, perRating: 0.8, maxEdge: 10, winXP: 25 };
 const DIVISIONS = {
   3: { name: 'Division 3', ratings: [62, 63, 65, 66, 68, 70, 72], pack: 'Silver Pack' },
   2: { name: 'Division 2', ratings: [74, 75, 76, 78, 79, 80, 82], pack: 'Gold Pack' },
@@ -196,14 +196,12 @@ function nextOpponent(cur) {
 const autoGraded = q => ['mcq', 'bug', 'blank', 'order'].includes(q.type || 'mcq');
 const finishedLessons = () => CHAPTERS.flatMap(ch => ch.lessons.filter(l => isLessonDone(AppState, l.id)));
 
-// Clutch questions: ones you missed first, then others from finished lessons, avoiding repeats within a season.
+// Clutch questions: at most one you missed before (once a season), the rest new exam questions from finished lessons.
 function pickClutch(cur, n) {
-  const missed = reviewIds().sort((a, b) => AppState.review[b].miss - AppState.review[a].miss)
-    .filter(id => autoGraded(QUESTION_INDEX[id].q));
-  const studied = shuffled(finishedLessons().flatMap(l => [...(l.practice || []), ...(l.quiz || [])]).filter(autoGraded).map(q => q.id));
-  const all = [...new Set([...missed, ...studied])];
   const asked = new Set(cur.asked);
-  const picked = [...all.filter(id => !asked.has(id)), ...shuffled(all.filter(id => asked.has(id)))].slice(0, n);
+  const missed = reviewIds().sort((a, b) => AppState.review[b].miss - AppState.review[a].miss)
+    .filter(id => autoGraded(QUESTION_INDEX[id].q) && !asked.has(id)).slice(0, 1);
+  const picked = [...missed, ...pickExam(finishedLessons(), n - missed.length).map(q => q.id)];
   cur.asked.push(...picked);
   return shuffled(picked);
 }
@@ -243,7 +241,7 @@ function resumeGame() {
 
 function scoreAnswer(ok) {
   const g = AppState.season.cur.game;
-  const q = QUESTION_INDEX[g.qids[g.answers.length]];
+  const q = questionEntry(g.qids[g.answers.length]);
   g.open = false;
   g.answers.push(ok);
   if (ok) g.us += SEASON.points; else g.them += SEASON.points;
@@ -291,7 +289,7 @@ function renderGame() {
 function showClutch() {
   const cur = AppState.season.cur, g = cur && cur.game;
   if (!g || g.open || g.answers.length >= g.qids.length) return;
-  const entry = QUESTION_INDEX[g.qids[g.answers.length]];
+  const entry = questionEntry(g.qids[g.answers.length]);
   if (!entry) { g.qids.splice(g.answers.length, 1); renderGame(); return; }   // question no longer exists
   const q = shuffleQuestion(entry.q), n = g.answers.length + 1, last = n === g.qids.length;
   const kind = KIND_LABEL[q.type || 'mcq'];

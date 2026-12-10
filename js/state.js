@@ -20,6 +20,7 @@ const DEFAULT_STATE = {
   playoffs: {},        // { chapterId: { best, attempts, passed } } one exam round per topic
   drills: { day: '', done: {}, streak: 0 },        // side tasks, reset each day
   review: {},          // { questionId: { miss, streak, last } } missed questions to re-ask
+  seen: {},            // { questionId: time last asked } so games ask new ones first, see quiz-gen.js
   lessons: {},         // { lessonId: { learn, practice, quiz } }
   chapters: {},        // { chapterId: { completed, gameday } }
   streak: { count: 0, last: '', freeOn: 0 },   // study days in a row, see touchStreak

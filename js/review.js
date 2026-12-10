@@ -5,7 +5,10 @@ const QUESTION_INDEX = {};
 CHAPTERS.forEach(ch => ch.lessons.forEach(l => {
   (l.practice || []).forEach((q, i) => { q.id = `${l.id}:p${i}`; QUESTION_INDEX[q.id] = { q, lessonId: l.id }; });
   (l.quiz || []).forEach((q, i) => { q.id = `${l.id}:h${i}`; QUESTION_INDEX[q.id] = { q, lessonId: l.id }; });
+  (l.exam || []).forEach((q, i) => { q.id = `${l.id}:x${i}`; QUESTION_INDEX[q.id] = { q, lessonId: l.id }; });
 }));
+// Written exam questions need ids too, so the exam can remember which ones you have seen.
+['short', 'long'].forEach(k => (WRITTEN[k] || []).forEach((q, i) => { q.id = q.id || `w:${k}${i}`; }));
 
 function lessonTitle(id) {
   for (const ch of CHAPTERS) { const l = ch.lessons.find(x => x.id === id); if (l) return l.title; }

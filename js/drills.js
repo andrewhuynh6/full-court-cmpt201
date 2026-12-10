@@ -12,8 +12,8 @@ const DRILLS = [
     what: 'hands-on questions: find the bug, fill the blank, put lines in order' },
   { id: 'written', title: 'Free throws',       icon: 'zap',            pack: 'Gold Pack',       n: 2,  need: 2, types: ['short'],
     what: 'short answers to write, then grade yourself against the key points' },
-  { id: 'speed',   title: 'Clutch drill',      icon: 'gem',            pack: 'Diamond Premium', n: 10, need: 9, minutes: 6, types: ['mcq', 'bug', 'blank', 'order'],
-    source: 'hard', oneShot: true, what: 'hard quiz questions from every topic. One try a day, no answers until the end' },
+  { id: 'speed',   title: 'Clutch drill',      icon: 'gem',            pack: 'Diamond Premium', n: 10, need: 9, minutes: 8, types: ['mcq', 'bug', 'blank', 'order'],
+    source: 'hard', oneShot: true, what: 'hard questions from every topic. One try a day, no answers until the end' },
 ];
 
 let drill = null;
@@ -38,11 +38,20 @@ function allQuestions() {
   return CHAPTERS.flatMap(ch => ch.lessons.flatMap(l => [...(l.practice || []), ...(l.quiz || [])]));
 }
 
+// Drills other than your own mistakes and written answers ask exam-only questions, from lessons you have
+// started when there are enough of them, otherwise from every lesson.
+const isExamDrill = d => d.source !== 'review' && !(d.types || []).includes('short');
+function drillLessons(d) {
+  const studied = allExamLessons().filter(l => isLearnDone(AppState, l.id));
+  const have = studied.flatMap(l => l.exam || []).filter(q => (d.types || ['mcq', 'bug', 'blank', 'order']).includes(q.type || 'mcq')).length;
+  return d.source !== 'hard' && have >= d.n ? studied : allExamLessons();
+}
+
 // The questions a drill will use, how many, and how many you must get right.
 function drillPlan(d) {
+  if (isExamDrill(d)) return { n: d.n, need: d.need };
   const okType = q => (d.types || ['mcq', 'bug', 'blank', 'order']).includes(q.type || 'mcq');
   let pool = d.source === 'review' ? reviewIds().map(id => QUESTION_INDEX[id].q).filter(q => !isSelfGraded(q))
-    : d.source === 'hard' ? CHAPTERS.flatMap(ch => ch.lessons.flatMap(l => l.quiz || [])).filter(okType)
     : studiedQuestions().filter(okType);
   const topped = pool.length < d.n;
   if (topped) {
@@ -132,7 +141,13 @@ function startDrill(id) {
   stopDrillTimer();
   if (d.oneShot) { drillState().tried[d.id] = true; saveState(AppState); }
   const plan = drillPlan(d);
-  const qs = (d.source === 'review' ? plan.pool : shuffled(plan.pool)).slice(0, plan.n).map(shuffleQuestion);
+  let picked;
+  if (isExamDrill(d)) picked = pickExam(drillLessons(d), plan.n, d.types);
+  else {
+    picked = (d.source === 'review' ? plan.pool : stalestFirst(plan.pool, q => q.id)).slice(0, plan.n);
+    markSeen(picked);
+  }
+  const qs = picked.map(shuffleQuestion);
   drill = { d, qs, need: plan.need, idx: 0, ok: 0, missed: [], endsAt: d.minutes ? Date.now() + d.minutes * 60000 : 0, timer: null, finished: false };
   if (d.minutes) drill.timer = setInterval(drillTick, 500);
   renderDrillQuestion();
