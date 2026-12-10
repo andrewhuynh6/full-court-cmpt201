@@ -50,15 +50,64 @@ function renderUpgrades(host) {
   host.innerHTML = `
     <div class="season-head"><strong>${S.coins} coins</strong></div>
     <div class="season-note">Win a season game with at least ${COINS.need} of ${SEASON.clutch} clutch questions right to earn ${COINS.win} coins. Upgrades are permanent, and your edge still stops at ${SEASON.maxEdge} rating points.</div>
+    <div class="arena" id="arena">Loading your arena…</div>
+    <div class="season-note">Drag to turn it. Tap an area to jump to its upgrade. Faded shapes are your next level.</div>
     <div class="upgrade-grid">${Object.entries(UPGRADES).map(([key, u]) => {
       const level = S.upgrades[key], price = PRICES[level];
-      return `<div class="panel">
+      return `<div class="panel" data-upgrade="${key}">
         <div class="panel-title">${icon(u.icon, 20)} ${u.name} <span class="tag">${level ? 'Level ' + level : 'Not built'}</span></div>
         <ul class="upgrade-levels">${u.levels.map((t, i) => `<li class="${i < level ? 'owned' : ''}">${i < level ? '✓ ' : ''}Level ${i + 1}: ${t}</li>`).join('')}</ul>
         ${price === undefined ? '<span class="tag ok">MAX LEVEL</span>'
           : `<button class="btn btn-gold btn-sm" ${S.coins < price ? 'disabled' : ''} onclick="buyUpgrade('${key}', event)">Level ${level + 1} · ${price} coins</button>`}
       </div>`;
     }).join('')}</div>`;
+  Arena.mount(host.querySelector('#arena'), { ...S.upgrades }, focusUpgrade);
+}
+
+function focusUpgrade(key) {
+  const card = document.querySelector(`[data-upgrade="${key}"]`);
+  if (!card) return;
+  card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  card.classList.add('picked');
+  setTimeout(() => card.classList.remove('picked'), 1600);
+}
+
+// ── Coach card ─────────────────────────────────────────────────────
+
+const COACH_NAME = 'Coach Kernel';
+const COACH_ART = `<svg viewBox="0 0 90 110" style="color:#fff">
+  <ellipse cx="45" cy="26" rx="14" ry="15" fill="currentColor"/>
+  <path d="M29 20 Q45 2 62 18 L70 20 L68 24 L30 24 Z" fill="currentColor" opacity=".75"/>
+  <path d="M16 108 Q18 56 34 48 L45 66 L56 48 Q72 56 74 108 Z" fill="currentColor"/>
+  <path d="M36 49 L45 76 L54 49" fill="none" stroke="#111827" stroke-width="2.5"/>
+  <circle cx="45" cy="79" r="5" fill="#111827"/>
+</svg>`;
+
+// Your coach's card sits beside the starting five. It follows the coach upgrade; packs never drop it.
+function coachSlot() {
+  const level = upgradeLevel('coach');
+  const tier = ['tier-rookie', 'tier-bench-player', 'tier-all-star', 'tier-hall-of-fame'][level];
+  return `<div class="team-slot-panel">
+    <div class="team-slot-pos">COACH</div>
+    <div onclick="setTeamTab('upgrades')" style="cursor:pointer"><div class="card ${tier}">
+      <div class="card-inner">
+        <div class="card-ovr">L${level}</div>
+        <div class="card-pos">HC</div>
+        <div class="card-art"><div class="card-art-fallback" style="display:flex">${COACH_ART}</div></div>
+        <div class="card-footer">
+          <div class="card-name">${COACH_NAME}</div>
+          <div class="card-rarity">${level ? 'Level ' + level : 'Not hired'}</div>
+          <div class="card-stats">
+            <span class="card-stat">TIME <span>+${10 * Math.min(level, 2)}s</span></span>
+            <span class="card-stat">HINT <span>${level >= 3 ? 1 : 0}</span></span>
+          </div>
+        </div>
+      </div>
+    </div></div>
+    <div class="team-slot-name">${level ? COACH_NAME : 'No coach yet'}</div>
+    ${level >= PRICES.length ? '<span class="tag ok">MAX LEVEL</span>'
+      : `<button class="btn btn-secondary btn-sm" onclick="setTeamTab('upgrades')">${level ? 'Upgrade' : 'Hire'} · ${PRICES[level]} coins</button>`}
+  </div>`;
 }
 
 // ── Engine ─────────────────────────────────────────────────────────

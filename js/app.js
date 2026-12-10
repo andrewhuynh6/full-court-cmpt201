@@ -332,6 +332,7 @@ function renderLineup(host) {
             ${pl.pos !== POSITIONS[i] ? `<div class="slot-warn">Out of position −${OFF_POSITION}</div>` : ''}
             <button class="btn btn-secondary btn-sm" onclick="selectSlot(${i})">Swap Player</button>
           </div>`).join('')}
+        ${coachSlot()}
       </div>
 
       <div id="bench-section" style="margin-top:28px">
