@@ -313,3 +313,24 @@ button.home-chip:active { transform: translateY(2px); border-bottom-width: 2px; 
 #lampBtn:focus-visible, #lampPad:focus-visible { outline: 2px solid var(--ball); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { #lampPad, #lampPad.open, #lampBtn { transition: none; } }
 @media (max-width: 700px) { .lamp-ctl { top: 0; } #lampBtn { left: -44px; top: 0; width: 88px; height: 40px; } #lampPad { top: 46px; } }
+
+/* The menu can be hidden. The side bar slides out and everything re-centres; on a phone the tab bar slides down. */
+.main { transition: margin-left .28s cubic-bezier(.32,.72,0,1); }
+.sidebar { transition: transform .28s cubic-bezier(.32,.72,0,1), visibility 0s; }
+html.menu-off .sidebar { transition: transform .28s cubic-bezier(.32,.72,0,1), visibility 0s linear .28s; }
+.menu-show { display: none; position: fixed; z-index: 201; top: 8px; left: 5px; width: 32px; height: 32px; border-radius: 50%; place-items: center; cursor: pointer; color: var(--text); background: var(--panel2); border: 1px solid var(--border); }
+.menu-show:hover { color: var(--ball); border-color: var(--ball); }
+html.menu-off .menu-show { display: grid; }
+@media (min-width: 701px) {
+  html.menu-off { --sidebar-w: 0px; }
+  html.menu-off .sidebar { width: 248px; min-width: 248px; transform: translateX(-100%); visibility: hidden; }
+}
+@media (max-width: 700px) {
+  .menu-hide { display: none; }
+  html.menu-off .sidebar { transform: translateY(100%); visibility: hidden; }
+  html.menu-off .main { padding-bottom: calc(26px + env(safe-area-inset-bottom, 0px)); }
+  html.menu-off .step-nav { bottom: calc(22px + env(safe-area-inset-bottom, 0px)); }
+  /* a slim tab on the bottom edge, so it covers as little as possible */
+  .menu-show { top: auto; left: 50%; transform: translateX(-50%); bottom: env(safe-area-inset-bottom, 0px); width: 72px; height: 22px; border-radius: 12px 12px 0 0; border-bottom: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .main, .sidebar, html.menu-off .sidebar { transition: none; } }

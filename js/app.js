@@ -12,6 +12,7 @@ function initApp() {
     saveState(AppState);
   }
   if (awardTopicPacks().length) saveState(AppState);   // topics finished before packs were awarded
+  document.documentElement.classList.toggle('menu-off', localStorage.getItem('fc_menu') === 'off');
   buildLayout();
   applyTheme();
   navigate('dashboard');
@@ -21,6 +22,19 @@ function initApp() {
 
 // ── LAYOUT ───────────────────────────────────────────────────────
 
+const menuSvg = d => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+const MENU_ICON = { hide: menuSvg('M11 7l-5 5 5 5M18 7l-5 5 5 5'), show: menuSvg('M4 6h16M4 12h16M4 18h16'), down: menuSvg('M6 9l6 6 6-6') };
+
+// Hides or brings back the menu (side bar, or the tab bar on a phone), and remembers the choice.
+function setMenu(open) {
+  document.documentElement.classList.toggle('menu-off', !open);
+  localStorage.setItem('fc_menu', open ? 'on' : 'off');
+  setTimeout(() => {   // once the menu has finished sliding
+    document.getElementById(open ? 'menuHide' : 'menuShow')?.focus({ preventScroll: true, focusVisible: false });
+    window.dispatchEvent(new Event('resize'));   // 3D scenes re-measure
+  }, 300);
+}
+
 function buildLayout() {
   document.getElementById('app').innerHTML = `
     <aside class="sidebar">
@@ -29,6 +43,7 @@ function buildLayout() {
           <div class="logo-text">CMPT201 LAB</div>
           <div class="logo-sub">STUDY GAME</div>
         </div>
+        <button class="theme-toggle menu-hide" id="menuHide" onclick="setMenu(false)" title="Hide menu" aria-label="Hide menu">${MENU_ICON.hide}</button>
         <button class="theme-toggle" id="themeToggle" onclick="toggleTheme()" title="Toggle light/dark" aria-label="Toggle light/dark theme">${icon('moon',18)}</button>
       </div>
       <nav class="sidebar-nav">
@@ -47,6 +62,7 @@ function buildLayout() {
           <span class="nav-ico">${icon('gift',22)}</span><span class="nav-lbl">Open Packs</span>
           <span class="nav-badge" id="packBadge" style="display:none">0</span>
         </div>
+        <div class="nav-item nav-phone" onclick="setMenu(false)"><span class="nav-ico">${MENU_ICON.down}</span><span class="nav-short">Hide</span></div>
       </nav>
       <div class="sidebar-footer">
         <div class="sidebar-player-name" id="sb-name">Rookie</div>
@@ -55,6 +71,7 @@ function buildLayout() {
         <div class="sidebar-xp-bar"><div class="sidebar-xp-fill" id="sb-xpfill" style="width:0%"></div></div>
       </div>
     </aside>
+    <button type="button" class="menu-show" id="menuShow" onclick="setMenu(true)" title="Show menu" aria-label="Show menu">${MENU_ICON.show}</button>
     <main class="main">
       <div class="hub-switch" data-hub="games">
         <button class="btn btn-secondary btn-sm" data-view="drills" onclick="navigate('drills')">Daily drills</button>
