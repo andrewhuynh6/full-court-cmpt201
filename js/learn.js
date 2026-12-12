@@ -278,6 +278,7 @@ function renderLesson() {
         <button class="stage-tab${currentStage==='learn'?' active':''}${lrn?' done':''}" onclick="switchStage('learn')">${lrn?'✓ ':''}Learn</button>
         <button class="stage-tab${currentStage==='practice'?' active':''}${prc?' done':''}" onclick="switchStage('practice')" ${!lrn&&!prc?'disabled':''}>${prc?'✓ ':''}Practice</button>
         <button class="stage-tab${currentStage==='quiz'?' active':''}${qz?' done':''}" onclick="switchStage('quiz')" ${!prc&&!qz?'disabled':''}>${qz?'✓ ':''}Quiz</button>
+        ${LECTURE[id] ? `<button class="stage-tab${currentStage==='lecture'?' active':''}" onclick="switchStage('lecture')">From lecture</button>` : ''}
       </div>
       <div id="stage-content"></div>
     </div>`;
@@ -287,7 +288,7 @@ function renderLesson() {
 function switchStage(stage) {
   currentStage = stage;
   document.querySelectorAll('.stage-tab').forEach(t => t.classList.remove('active'));
-  const tabs = { learn:0, practice:1, quiz:2 };
+  const tabs = { learn:0, practice:1, quiz:2, lecture:3 };
   const all  = document.querySelectorAll('.stage-tab');
   if (all[tabs[stage]]) all[tabs[stage]].classList.add('active');
   renderStage();
@@ -299,6 +300,7 @@ function renderStage() {
   if (currentStage === 'learn')    renderLearnStage(sc);
   if (currentStage === 'practice') renderMCQ(sc, currentLesson.practice, 'practice');
   if (currentStage === 'quiz')     renderMCQ(sc, currentLesson.quiz, 'quiz');
+  if (currentStage === 'lecture')  Lecture.render(sc, currentLesson);
 }
 
 function renderLearnStage(sc) {
@@ -317,11 +319,14 @@ function renderStepsStage(sc) {
   const letters = ['A', 'B', 'C', 'D'];
   const nextLabel = last ? (done ? 'Go to Practice →' : `Finish lesson (+${XP_REWARDS.learn} XP)`) : 'Next →';
   stepState.max = Math.max(stepState.max || 0, currentStep);
-  const outline = steps.map((st, i) => {
+  const items = steps.map((st, i) => {
     const cls = i === currentStep ? 'current' : i < stepState.max ? 'done' : i === stepState.max ? '' : 'locked';
     return `<button class="outline-item ${cls}" ${i > stepState.max ? 'disabled' : ''} onclick="gotoStep(${i})"><span class="oi-dot">${i < stepState.max && i !== currentStep ? '✓' : i + 1}</span><span class="oi-title">${st.title}</span></button>`;
-  }).join('');
-  sc.innerHTML = `<div class="step-layout"><aside class="step-outline" aria-label="Lesson steps"><div class="step-label" style="margin-top:0">In this lesson</div>${outline}</aside><div class="step-wrap">
+  });
+  const ahead = n - currentStep - 1;
+  const outline = AppState.showAll ? items.join('') : `${currentStep ? `<details class="fold"><summary>✓ ${plural(currentStep, 'step')} behind you</summary>${items.slice(0, currentStep).join('')}</details>` : ''}
+    ${items[currentStep]}${ahead ? `<div class="outline-note">${plural(ahead, 'more step')} after this</div>` : ''}`;
+  sc.innerHTML = `<div class="step-layout"><aside class="step-outline" aria-label="Lesson steps"><div class="step-label" style="margin-top:0">In this lesson</div>${outline}<div class="show-all"><button class="btn btn-secondary btn-sm" onclick="toggleShowAll('step')">${AppState.showAll ? 'Show less' : 'Show all'}</button></div></aside><div class="step-wrap">
     <div class="step-top">
       <span class="step-count">Step ${currentStep + 1} of ${n}</span>
       <div class="progress-bar step-bar"><div class="progress-fill" style="width:${Math.round((currentStep + (passed ? 1 : 0)) / n * 100)}%"></div></div>

@@ -94,7 +94,121 @@ function toggleTheme() {
   try { localStorage.setItem('fc_theme', next); } catch(e) {}
 }
 
+// The dark-mode lamp works like the iPhone flashlight: drag up or down for brightness,
+// sideways for how wide the beam is. The light follows your finger on a spring.
+const LAMP_MAX = 2.5, BEAM_MIN = .45, BEAM_MAX = 1.6, HALF = 52;   // HALF: beam half angle at width 1
+let lamp = 1, beam = 1;                              // what you asked for
+const shown = { lamp: 1, beam: 1, vl: 0, vb: 0 };    // what is on screen right now, and how fast it is moving
+let springFrame = 0, springTime = 0;
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const calm = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function setLamp(level, width = beam) {
+  lamp = clamp(level, 0, LAMP_MAX);
+  beam = clamp(width, BEAM_MIN, BEAM_MAX);
+  try { localStorage.setItem('fc_lamp', lamp); localStorage.setItem('fc_beam', beam); } catch(e) {}
+  if (calm()) { Object.assign(shown, { lamp, beam, vl: 0, vb: 0 }); paintLamp(); }
+  else if (!springFrame) { springTime = performance.now(); springFrame = requestAnimationFrame(springLamp); }
+}
+
+function springLamp(now) {
+  // fixed small steps, so it feels the same on a 60Hz and a 120Hz screen
+  let steps = clamp(Math.round((now - springTime) / 8.33), 1, 8), moving = false;
+  springTime = now;
+  while (steps--) for (const [key, speed, goal] of [['lamp', 'vl', lamp], ['beam', 'vb', beam]]) {
+    shown[speed] = (shown[speed] + (goal - shown[key]) * .045) * .72;
+    shown[key] += shown[speed];
+  }
+  for (const [key, speed, goal] of [['lamp', 'vl', lamp], ['beam', 'vb', beam]]) {
+    if (Math.abs(goal - shown[key]) > .002 || Math.abs(shown[speed]) > .001) moving = true;
+    else { shown[key] = goal; shown[speed] = 0; }
+  }
+  paintLamp();
+  springFrame = moving ? requestAnimationFrame(springLamp) : 0;
+}
+
+function paintLamp() {
+  const css = document.documentElement.style;
+  css.setProperty('--lamp', Math.max(0, shown.lamp));
+  css.setProperty('--beam', shown.beam);
+  drawTorch();
+}
+
+// The picture in the panel: the page's lamp and its beam, controlled like the iPhone flashlight.
+// A longer beam is brighter, a fatter one is wider.
+function drawTorch() {
+  const pad = document.getElementById('lampPad');
+  if (!pad) return;
+  const power = clamp(shown.lamp / LAMP_MAX, 0, 1), spread = clamp((shown.beam - BEAM_MIN) / (BEAM_MAX - BEAM_MIN), 0, 1);
+  const reach = 58 + 96 * power, angle = (9 + 48 * spread) * Math.PI / 180;
+  const at = (r, a) => `${(110 + r * Math.sin(a)).toFixed(1)} ${(210 - r * Math.cos(a)).toFixed(1)}`;
+  const arc = r => `M${at(r, -angle)} A${r} ${r} 0 0 1 ${at(r, angle)}`;
+  const set = (sel, attrs) => pad.querySelectorAll(sel).forEach(el => Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v)));
+  set('.cone', { d: `M97 210 L${at(reach, -angle)} A${reach} ${reach} 0 0 1 ${at(reach, angle)} L123 210 Z` });
+  set('.arc', { d: arc(reach) });
+  set('.dots', { d: arc(reach + 9) });
+  set('.sun', { transform: `translate(${at(reach, angle + 11 / reach)})` });
+  set('#beamFade', { r: reach });
+  set('.light', { opacity: power ? .25 + .75 * power : 0 });
+  pad.querySelector('.bulb').style.fill = power ? '#FFE3A6' : '#4A4239';
+  pad.querySelector('.read').textContent = power ? `Brightness ${Math.round(power * 100)}% · Width ${Math.round(spread * 100)}%` : 'Lamp off · tap it to switch on';
+  pad.setAttribute('aria-label', `Lamp: brightness ${Math.round(power * 100)}%, width ${Math.round(spread * 100)}%. Arrow keys adjust.`);
+}
+
+function toggleLampPanel(open) {
+  const pad = document.getElementById('lampPad'), btn = document.getElementById('lampBtn');
+  const show = open === undefined ? !pad.classList.contains('open') : open;
+  pad.classList.toggle('open', show);
+  btn.setAttribute('aria-expanded', show);
+}
+
+function initLamp() {
+  const pad = document.getElementById('lampPad'), btn = document.getElementById('lampBtn');
+  let from = null;   // where the finger went down, and the settings then
+  let onTorch = false, lastLevel = 1;   // a tap on the torch switches the light off and on
+  const fromMiddle = x => { const r = pad.getBoundingClientRect(); return Math.abs(x - r.left - r.width / 2); };
+  // past either end the panel stretches a little and springs back, like iOS
+  const stretch = over => { const s = calm() ? 0 : .07 * over / (1 + Math.abs(over)); pad.style.setProperty('--sy', 1 + Math.abs(s)); pad.style.setProperty('--sx', 1 - Math.abs(s) / 2); };
+  const letGo = () => { from = null; pad.classList.remove('dragging'); pad.style.removeProperty('--sx'); pad.style.removeProperty('--sy'); };
+  pad.addEventListener('pointerdown', e => {
+    pad.setPointerCapture(e.pointerId);
+    pad.classList.add('dragging');
+    from = { x: e.clientX, y: e.clientY, out: fromMiddle(e.clientX), lamp, beam, moved: false };
+    onTorch = !!e.target.closest('.torch-hit');
+  });
+  pad.addEventListener('pointermove', e => {
+    if (!from || !pad.hasPointerCapture(e.pointerId)) return;
+    if (Math.hypot(e.clientX - from.x, e.clientY - from.y) > 5) from.moved = true;
+    if (!from.moved) return;
+    const level = from.lamp + (e.clientY - from.y) / 130 * LAMP_MAX;   // pull the beam down = brighter
+    setLamp(level, from.beam + (fromMiddle(e.clientX) - from.out) / 90);
+    stretch(level - lamp);
+  });
+  pad.addEventListener('pointerup', () => {
+    if (from && !from.moved && onTorch) {
+      if (lamp > 0) lastLevel = lamp;
+      setLamp(lamp > 0 ? 0 : lastLevel);
+    }
+    letGo();
+  });
+  pad.addEventListener('pointercancel', letGo);
+  pad.addEventListener('keydown', e => {
+    const to = { ArrowUp: [lamp + .25, beam], ArrowDown: [lamp - .25, beam], ArrowRight: [lamp, beam + .15], ArrowLeft: [lamp, beam - .15] }[e.key];
+    if (to) { e.preventDefault(); setLamp(...to); }
+  });
+  // on a computer, the mouse wheel or trackpad works too
+  pad.addEventListener('wheel', e => { e.preventDefault(); setLamp(lamp - e.deltaY * .005, beam + e.deltaX * .003); }, { passive: false });
+  btn.addEventListener('click', () => toggleLampPanel());
+  document.addEventListener('pointerdown', e => { if (!e.target.closest('.lamp-ctl')) toggleLampPanel(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') toggleLampPanel(false); });
+  const saved = (key, otherwise) => { try { const v = parseFloat(localStorage.getItem(key)); return isNaN(v) ? otherwise : v; } catch(e) { return otherwise; } };
+  lamp = shown.lamp = clamp(saved('fc_lamp', 1), 0, LAMP_MAX);
+  beam = shown.beam = clamp(saved('fc_beam', 1), BEAM_MIN, BEAM_MAX);
+  paintLamp();
+}
+
 function applyTheme() {
+  initLamp();
   let saved = 'light';
   try { saved = localStorage.getItem('fc_theme') || 'light'; } catch(e) {}
   setTheme(saved === 'dark' ? 'dark' : 'light');

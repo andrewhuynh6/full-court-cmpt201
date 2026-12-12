@@ -20,6 +20,7 @@ function toggleShowAll(where) {
   saveState(AppState);
   if (where === 'home') renderDashboard();
   else if (where === 'list') renderChapterList();
+  else if (where === 'step') renderStage();
   else showChapter(where);
 }
 
