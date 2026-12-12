@@ -1,5 +1,5 @@
 // CMPT201 LAB — Playoffs and Championship.
-// Each playoff round is an exam on one topic and unlocks only after you finish that topic's lessons and pass the previous round.
+// Each playoff round is an exam on one topic and unlocks after you finish that topic's lessons, in any order.
 // The Championship mirrors the real final: 15 short answers (2 pts) + 5 long answers (4 pts), timed, self-graded against model answers.
 
 const PLAYOFF = { roundCount: 10, roundMinutes: 15, passPct: 70, shortN: 15, longN: 5, finalMinutes: 180 };
@@ -29,10 +29,6 @@ function roundStatus(ch) {
   const lessonsDone = ch.lessons.filter(l => isLessonDone(AppState, l.id)).length;
   if (rec.passed) return { state: 'passed', rec };
   if (lessonsDone < ch.lessons.length) return { state: 'locked', reason: `Finish all ${ch.lessons.length} lessons first (${lessonsDone}/${ch.lessons.length})`, rec };
-  if (!ch.bonus) {
-    const prev = coreChapters()[coreChapters().indexOf(ch) - 1];
-    if (prev && !roundRec(prev.id).passed) return { state: 'locked', reason: `Pass Round ${roundNo(prev)} first`, rec };
-  }
   return { state: 'ready', rec };
 }
 
@@ -83,7 +79,7 @@ function renderPlayoffs() {
     <div class="topbar"><div class="topbar-title">${icon('trophy', 22)} PLAYOFFS</div></div>
     <div class="page-wrap">
       <div class="page-hdr"><h2>Playoffs</h2>
-        <p>Finish a topic's lessons, then win its round. Win every round to reach the Championship.</p></div>
+        <p>Finish a topic's lessons, then play its round, in any order. Win every round to reach the Championship.</p></div>
       <div class="bracket">
         ${core.map((ch, i) => roundCardHtml(ch, 'ROUND ' + (i + 1))).join('')}
         <div class="champ-card ${fs.state}">

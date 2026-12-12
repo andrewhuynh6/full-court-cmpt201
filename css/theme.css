@@ -224,3 +224,12 @@ button.home-chip:active { transform: translateY(2px); border-bottom-width: 2px; 
 @media (max-width: 600px) { .arena-bar { gap: 4px; } .arena-bar button { font-size: 11px; padding: 6px 9px; } }
 .arena:fullscreen { aspect-ratio: auto; height: 100%; max-height: none; border-radius: 0; }
 .arena:-webkit-full-screen { aspect-ratio: auto; height: 100%; max-height: none; border-radius: 0; }
+
+/* Focus mode: what is ahead stays out of sight */
+.show-all { display: flex; justify-content: center; margin-top: 14px; }
+.show-all .btn { width: auto; }
+.ahead-note { margin-top: 12px; text-align: center; font-size: 14px; color: var(--dim); }
+.stop.more { font: inherit; font-weight: 800; font-size: 20px; color: var(--dim); border-style: dashed; }
+.fold { margin-top: 14px; font-size: 14px; color: var(--dim); text-align: center; }
+.fold summary { cursor: pointer; font-weight: 700; padding: 6px; }
+.fold-row { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 6px; padding: 10px 14px; font: inherit; color: var(--text); background: none; border: 2px solid var(--edge-soft); border-radius: 14px; cursor: pointer; }

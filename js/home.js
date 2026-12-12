@@ -12,6 +12,29 @@ function nextUp() {
   return chapter ? { chapter, lesson: chapter.lessons.find(l => !isLessonDone(AppState, l.id)) } : null;
 }
 
+// Focus mode, the default: later topics and lessons stay out of sight until you reach them.
+const focused = () => !AppState.showAll && !!nextUp();
+
+function toggleShowAll(where) {
+  AppState.showAll = !AppState.showAll;
+  saveState(AppState);
+  if (where === 'home') renderDashboard();
+  else if (where === 'list') renderChapterList();
+  else showChapter(where);
+}
+
+const showAllHtml = where => nextUp()
+  ? `<div class="show-all"><button class="btn btn-secondary btn-sm" onclick="toggleShowAll('${where}')">${AppState.showAll ? 'Show less' : 'Show all'}</button></div>` : '';
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+// Finished topics fold into one line that opens on a tap.
+function finishedHtml(topics) {
+  if (!topics.length) return '';
+  return `<details class="fold"><summary>✓ ${plural(topics.length, 'topic')} finished</summary>${topics.map(ch =>
+    `<button class="fold-row" onclick="openTopic('${ch.id}')">${icon(ch.icon, 18)} ${ch.title}</button>`).join('')}</details>`;
+}
+
 function openTopic(id) {
   navigate('learn');
   showChapter(id);
@@ -40,9 +63,12 @@ function nextCardHtml(next) {
   </div>`;
 }
 
-// Every topic stays open; the path only highlights the one you are on.
+// Every topic stays open. In focus mode the path shows just the one you are on.
 function pathHtml(next) {
-  const stops = homeTopics().map((ch, i) => {
+  const focus = focused(), all = homeTopics();
+  const done = focus ? all.filter(ch => isChapterComplete(AppState, ch)) : [];
+  const shown = focus ? [next.chapter] : all, ahead = all.length - done.length - shown.length;
+  const stops = shown.map((ch, i) => {
     const done = isChapterComplete(AppState, ch), current = !!next && next.chapter === ch;
     const finished = ch.lessons.filter(l => isLessonDone(AppState, l.id)).length;
     return `<li style="--dx:${PATH_SWING[i % PATH_SWING.length]}px">
@@ -51,7 +77,8 @@ function pathHtml(next) {
       <div class="stop-sub">${finished} of ${ch.lessons.length} lessons${ch.bonus ? ' · bonus' : ''}</div>
     </li>`;
   }).join('');
-  return `<ul class="path">${stops}
+  const more = focus && ahead > 0 ? `<li style="--dx:0px"><button class="stop more" onclick="toggleShowAll('home')" aria-label="Show all topics">+${ahead}</button><div class="stop-sub">more ${ahead === 1 ? 'topic' : 'topics'} ahead</div></li>` : '';
+  return `${finishedHtml(done)}<ul class="path">${stops}${more}
     <li style="--dx:0px"><button class="stop" onclick="navigate('playoffs')" aria-label="Playoffs">${icon('trophy', 32)}</button><div class="stop-name">Playoffs</div></li></ul>`;
 }
 
@@ -102,6 +129,7 @@ function renderDashboard() {
         <section>
           ${nextCardHtml(next)}
           ${pathHtml(next)}
+          ${showAllHtml('home')}
         </section>
         <aside class="home-side">
           ${reviewCount() ? reviewPanelHtml() : ''}

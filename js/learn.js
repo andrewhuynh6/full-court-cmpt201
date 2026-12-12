@@ -151,6 +151,9 @@ function renderChapterList() {
   currentLesson = null;
   currentChapter = null;
   const v = document.getElementById('view-learn');
+  const focus = focused(), all = CHAPTERS.filter(c => c.lessons.length), next = nextUp();
+  const finished = focus ? all.filter(c => isChapterComplete(AppState, c)) : [];
+  const shown = focus ? [next.chapter] : all, ahead = all.length - finished.length - shown.length;
   v.innerHTML = `
     <div class="topbar">
       <div class="topbar-title">${icon('dumbbell',22)} TRAINING ROOM</div>
@@ -161,10 +164,11 @@ function renderChapterList() {
         <p>Work through each topic. Finishing a topic's lessons unlocks its playoff round.</p>
       </div>
       ${reviewBannerHtml()}
+      ${finishedHtml(finished)}
       <div class="chapter-map">
-      ${CHAPTERS.filter(c => c.lessons.length).map(ch => {
+      ${shown.map(ch => {
         const done = isChapterComplete(AppState, ch);
-        const isCurrent = !done && CHAPTERS.find(c => !isChapterComplete(AppState, c)) === ch;
+        const isCurrent = !done && next?.chapter === ch;
         const doneLessons = ch.lessons.filter(l => isLessonDone(AppState, l.id)).length;
         return `<div class="chapter-item${done?' done':''}${isCurrent?' current':''}" onclick="showChapter('${ch.id}')">
           <div class="chapter-num">${ch.num}</div>
@@ -178,6 +182,8 @@ function renderChapterList() {
         </div>`;
       }).join('')}
       </div>
+      ${focus && ahead > 0 ? `<div class="ahead-note">${plural(ahead, 'more topic')} ahead</div>` : ''}
+      ${showAllHtml('list')}
       <div class="learn-foot"><button class="btn btn-secondary" onclick="navigate('playoffs')">${icon('trophy', 18)} Go to the playoffs</button></div>
     </div>`;
 }
@@ -187,6 +193,10 @@ function showChapter(chId) {
   if (!currentChapter) return;
   const v = document.getElementById('view-learn');
   const done = isChapterComplete(AppState, currentChapter);
+  // In focus mode: the lessons you have started, plus the next one.
+  const upNext = currentChapter.lessons.find(l => !isLessonDone(AppState, l.id));
+  const visible = l => !focused() || l === upNext || isLearnDone(AppState, l.id) || isPracticeDone(AppState, l.id) || isQuizDone(AppState, l.id);
+  const hidden = currentChapter.lessons.filter(l => !visible(l)).length;
   v.innerHTML = `
     <div class="topbar">
       <div class="topbar-title">${icon(currentChapter.icon,22)} ${currentChapter.title}</div>
@@ -200,6 +210,7 @@ function showChapter(chId) {
         <p>${currentChapter.subtitle}${currentChapter.bonus ? ' · Bonus topic' : ''}</p>
       </div>
       ${currentChapter.lessons.map((lesson, i) => {
+        if (!visible(lesson)) return '';
         const lrn = isLearnDone(AppState, lesson.id);
         const prc = isPracticeDone(AppState, lesson.id);
         const qz  = isQuizDone(AppState, lesson.id);
@@ -214,6 +225,8 @@ function showChapter(chId) {
           </div>
         </div>`;
       }).join('')}
+      ${hidden ? `<div class="ahead-note">${plural(hidden, 'more lesson')} after this</div>` : ''}
+      ${showAllHtml(currentChapter.id)}
       ${done ? `<div class="panel round-nudge"><div><strong>Topic complete.</strong> ${currentChapter.bonus ? 'The bonus round is open.' : 'Round ' + roundNo(currentChapter) + ' of the playoffs is ready.'}</div><button class="btn btn-gold btn-sm" onclick="navigate('playoffs')">Go to playoffs</button></div>`
         : `<div class="learn-foot-note">Finish all lessons to unlock ${currentChapter.bonus ? 'the bonus round' : 'Round ' + roundNo(currentChapter)} of the playoffs.</div>`}
     </div>`;

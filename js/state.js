@@ -23,6 +23,7 @@ const DEFAULT_STATE = {
   coaches: [],         // ids of coach cards found in packs, see coaches.js
   coach: 'kernel',     // the one coaching
   seen: {},            // { questionId: time last asked } so games ask new ones first, see quiz-gen.js
+  showAll: false,      // false hides the topics and lessons you have not reached yet
   lessons: {},         // { lessonId: { learn, practice, quiz } }
   chapters: {},        // { chapterId: { completed, gameday } }
   streak: { count: 0, last: '', freeOn: 0 },   // study days in a row, see touchStreak
