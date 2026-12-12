@@ -219,6 +219,17 @@ button.home-chip:active { transform: translateY(2px); border-bottom-width: 2px; 
 .coach-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; margin-top: 10px; }
 .coach-slot { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
 .coach-slot.unfound .card { filter: grayscale(1); opacity: .45; }
+/* same footer on every coach card, so every picture area is the same size */
+.coach-card .card-stat { white-space: nowrap; text-align: center; }
+.coach-card .card-stat span { display: block; }
+.coach-card .card-name, .coach-card .card-rarity { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* a close-up is narrower than the picture area: fade its sides */
+.coach-photo.narrow { -webkit-mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent); mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent); }
+/* a photo card drops the corner labels so nothing covers the face; the team is in the footer */
+.coach-card.has-photo .card-ovr, .coach-card.has-photo .card-pos { display: none; }
+.photo-credits { margin-top: 18px; font-size: 12.5px; color: var(--dim); line-height: 1.6; }
+.photo-credits summary { cursor: pointer; font-weight: 800; }
+.photo-credits a { color: inherit; }
 .coach-perks { font-size: 12.5px; color: var(--dim); line-height: 1.4; min-height: 2.8em; }
 .arena-bar { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; pointer-events: none; }
 .arena-bar button { pointer-events: auto; font: inherit; font-size: 12px; font-weight: 700; color: #e2e8f0; background: rgba(10, 14, 28, .72);

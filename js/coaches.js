@@ -79,6 +79,34 @@ const coachPerks = c => [c.seconds && `+${c.seconds}s per question`, c.hints && 
 
 // ── Drawing ────────────────────────────────────────────────────────
 
+// Sizes and places a photo so every head is the same height in the same spot. A close-up ends up narrower
+// than the card's picture, so its sides fade into the card.
+function frameFace(img, [x, y, size]) {
+  const box = img.parentElement, W = box.clientWidth, H = box.clientHeight;
+  if (!W || !H) return;
+  const ratio = img.naturalHeight / img.naturalWidth;
+  const h = Math.max(H, .68 * H / size), w = h / ratio;
+  const x0 = w >= W ? clamp(W / 2 - x * w, W - w, 0) : W / 2 - x * w, y0 = clamp(.47 * H - y * h, H - h, 0);
+  const pc = (v, of) => `${(100 * v / of).toFixed(2)}%`;   // percentages survive the card changing size
+  Object.assign(img.style, { inset: 'auto', maxWidth: 'none', width: pc(w, W), height: pc(h, H), left: pc(x0, W), top: pc(y0, H) });
+  img.classList.toggle('narrow', w < W - 1);
+}
+
+// The photo where there is one, the drawing where there is none or it fails to load.
+function coachArt(c) {
+  const p = COACH_PHOTOS[c.id];
+  if (!p) return `<div class="card-art-fallback" style="display:flex">${COACH_ART}</div>`;
+  return `<img class="player-headshot coach-photo" loading="lazy" src="${p.src}" alt="${c.name}" onload="frameFace(this, [${p.face}])"
+      onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
+    <div class="card-art-fallback">${COACH_ART}</div>`;
+}
+
+const photoCredits = () => `<details class="photo-credits"><summary>Photo credits</summary>
+  <p>Cropped to fit the cards. From Wikimedia Commons:</p>
+  <ul>${COACHES.filter(c => COACH_PHOTOS[c.id]).map(c => { const p = COACH_PHOTOS[c.id];
+    return `<li><a href="${p.page}" target="_blank" rel="noopener">${c.name}</a>: ${p.by}, ${p.lic}</li>`; }).join('')}</ul>
+</details>`;
+
 const COACH_ART = `<svg viewBox="0 0 90 110" style="color:#fff">
   <ellipse cx="45" cy="26" rx="14" ry="15" fill="currentColor"/>
   <path d="M29 20 Q45 2 62 18 L70 20 L68 24 L30 24 Z" fill="currentColor" opacity=".75"/>
@@ -88,11 +116,11 @@ const COACH_ART = `<svg viewBox="0 0 90 110" style="color:#fff">
 </svg>`;
 
 function coachCardHtml(c, size = '') {
-  return `<div class="card coach-card ${tierSlug(c.rarity)}${size === 'lg' ? ' card-lg' : ''}">
+  return `<div class="card coach-card${COACH_PHOTOS[c.id] ? ' has-photo' : ''} ${tierSlug(c.rarity)}${size === 'lg' ? ' card-lg' : ''}">
     <div class="card-inner">
       <div class="card-ovr">${c.team || 'HC'}</div>
       <div class="card-pos">${c.team ? 'HEAD COACH' : 'COACH'}</div>
-      <div class="card-art"><div class="card-art-fallback" style="display:flex">${COACH_ART}</div></div>
+      <div class="card-art">${coachArt(c)}</div>
       <div class="card-footer">
         <div class="card-name">${c.name}</div>
         <div class="card-rarity">${c.rarity}${c.team ? ' · ' + c.team : ''}</div>
@@ -136,6 +164,7 @@ function coachSectionHtml() {
             : '<span class="tag">FIND IN PACKS</span>'}
       </div>`;
     }).join('')}</div>
+    ${photoCredits()}
   </div>`;
 }
 
