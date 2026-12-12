@@ -284,8 +284,9 @@ button.home-chip:active { transform: translateY(2px); border-bottom-width: 2px; 
 /* The torch button beside the lamp opens a black panel, like the iPhone flashlight */
 .lamp-ctl { display: none; position: fixed; top: 6px; left: calc(var(--sidebar-w) + (100% - var(--sidebar-w)) / 2); z-index: 61; }
 :root[data-theme="dark"] .lamp-ctl { display: block; }
-#lampBtn { position: absolute; left: 44px; top: 0; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--ball-text); background: var(--panel2); border: 2px solid var(--border); }
-#lampBtn:hover { border-color: var(--ball); }
+/* the hanging lamp itself is the button */
+#lampBtn { position: absolute; left: -48px; top: -6px; width: 96px; height: 56px; border-radius: 0 0 48px 48px; background: transparent; border: 0; }
+#lampBtn:hover, #lampBtn[aria-expanded="true"] { background: radial-gradient(50% 60% at 50% 70%, rgba(255,214,140,.28), transparent 100%); }
 #lampPad { position: absolute; left: -98px; top: 56px; background: var(--panel); border: 2px solid var(--border); border-bottom-width: 5px; border-radius: 28px; box-shadow: 0 22px 50px rgba(0,0,0,.7); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; transform-origin: top center;
   /* closed: a small pill tucked up into the lamp, like the Dynamic Island */
   visibility: hidden; opacity: 0; transform: translateY(-40px) scale(.46,.09); filter: blur(10px);
@@ -297,8 +298,7 @@ button.home-chip:active { transform: translateY(2px); border-bottom-width: 2px; 
 #lampBtn { transition: transform .35s cubic-bezier(.34,1.6,.5,1), background .2s, color .2s, box-shadow .25s; }
 #lampBtn:active { transform: scale(.84); }
 #lampPad:active { cursor: grabbing; }
-#lampBtn[aria-expanded="true"] { background: var(--btn); border-color: var(--ball); color: #fff; }
 #lampPad .read { fill: var(--dim); font: 800 11.5px 'Nunito', system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 #lampBtn:focus-visible, #lampPad:focus-visible { outline: 2px solid var(--ball); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { #lampPad, #lampPad.open, #lampBtn { transition: none; } }
-@media (max-width: 700px) { .lamp-ctl { top: 2px; } #lampBtn { left: 40px; } #lampPad { top: 46px; } }
+@media (max-width: 700px) { .lamp-ctl { top: 0; } #lampBtn { left: -44px; top: 0; width: 88px; height: 40px; } #lampPad { top: 46px; } }
