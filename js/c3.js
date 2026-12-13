@@ -34,7 +34,7 @@ printf("%lu\\n", (uint64_t)ret);`),
     step('The data race: counter++ is three steps',
       `<p><code>counter++</code> looks like one operation, but it is three:</p>` + codeBlock(`int tmp = counter;   // load from memory
 tmp++;               // change the value
-counter = tmp;       // store back to memory`) + `<p>With <code>counter = 5</code> on two threads, both can load 5, both compute 6, and both store 6. We expected 7. An update was lost.</p>`,
+counter = tmp;       // store back to memory`) + `<p>With <code>counter = 5</code> on two threads, both can load 5, both compute 6, and both store 6. We expected 7. An update was lost.</p><p><code>gettid()</code> gives the thread ID the kernel uses (define <code>_GNU_SOURCE</code> first); <code>pthread_self()</code> gives the <code>pthread_t</code>.</p>`,
       'This is the root of almost every concurrency bug in the course.',
       'Assuming <code>counter++</code> is atomic because it is one line of C.',
       mc('Two threads each run <code>counter++</code> once, starting from 5, with no lock. Which results are possible?', ['6 or 7', 'Only 7', 'Only 6', '5 or 8'], 'If both load 5 before either stores, both store 6. If they run one after the other, the result is 7.'), 'race'),
@@ -93,7 +93,7 @@ pthread_mutex_unlock(&m);    // release it`) + `<p><code>pthread_mutex_lock(&amp
       'Locking around the entire loop and losing all the parallel speedup.',
       mc('Why not simply lock the mutex outside the whole loop?', ['It would stop the threads running in parallel', 'It would no longer protect the counter at all', 'It would bring back the data race on cnt', 'It would make the code skip the unlock call'], 'It is correct but serializes the whole loop, so the other thread cannot make progress meanwhile.')),
     step('Critical sections and atomicity',
-      `<p>A <strong>critical section</strong> is code that accesses a shared resource and must not be executed by more than one thread at a time. A mutex makes the section <strong>atomic</strong>: all or nothing, with nobody else interfering. The lock <strong>serializes</strong> the operations, and the threads' operations are interleaved in some order we cannot control.</p><p>An ideal solution needs three things: <strong>mutual exclusion</strong>, <strong>progress</strong>, and <strong>bounded waiting</strong> (a thread is blocked only a finite time).</p>`,
+      `<p>A <strong>critical section</strong> is code that accesses a shared resource and must not be executed by more than one thread at a time. A mutex makes the section <strong>atomic</strong>: all or nothing, with nobody else interfering. The lock <strong>serializes</strong> the operations, and the threads' operations are interleaved in some order we cannot control.</p><p>An ideal solution needs three things: <strong>mutual exclusion</strong>, <strong>progress</strong>, and <strong>bounded waiting</strong> (a thread is blocked only a finite time).</p><p><strong>Progress</strong> means that when no thread is in the critical section and some want to enter, one of them gets in: nobody outside the section can hold them all back.</p>`,
       'Three requirements give a checklist for judging any lock design.',
       'Forgetting bounded waiting. A thread that waits forever is as bad as a race.',
       mc('Which is one of the three requirements of a critical section solution?', ['Bounded waiting', 'Maximum quantum', 'Zero context switches', 'Equal priorities'], 'A thread must only be blocked for a finite amount of time. The other two are mutual exclusion and progress.')),
@@ -181,7 +181,7 @@ while (avail == 0) {
     pthread_cond_wait(&cond, &mtx);
 }
 /* consume */
-pthread_mutex_unlock(&mtx);`) + `<p>Why a <code>while</code> and not an <code>if</code>? The thread was waiting on the mutex as well as the condition, so another thread may have consumed the data first. After waking you must <strong>recheck the predicate</strong> (<code>avail != 0</code>).</p>`,
+pthread_mutex_unlock(&mtx);`) + `<p>Why a <code>while</code> and not an <code>if</code>? The thread was waiting on the mutex as well as the condition, so another thread may have consumed the data first. After waking you must <strong>recheck the predicate</strong> (<code>avail != 0</code>).</p><p>Some systems also do <strong>wait morphing</strong>: a signaled thread is moved straight from the condition variable's queue to the mutex's queue, instead of waking up only to block again.</p>`,
       'The while-loop recheck is the single most tested detail here.',
       'Using <code>if (avail == 0)</code> and trusting that data is there after waking.',
       mc('Why is <code>pthread_cond_wait</code> called inside a <code>while</code> loop?', ['The condition may be false again after waking', 'To make the thread wake up much faster', 'Because every signal is repeated twice', 'To avoid having to use a mutex at all'], 'Another thread may have taken the data, so the predicate must be rechecked after every wake-up.')),

@@ -25,6 +25,7 @@ const DEFAULT_STATE = {
   seen: {},            // { questionId: time last asked } so games ask new ones first, see quiz-gen.js
   showAll: false,      // false hides the topics and lessons you have not reached yet
   lessons: {},         // { lessonId: { learn, practice, quiz } }
+  coinsPaid: {},       // study rewards already paid, see coins.js
   chapters: {},        // { chapterId: { completed, gameday } }
   streak: { count: 0, last: '', freeOn: 0 },   // study days in a row, see touchStreak
   season: { division: 3, cups: {}, cur: null, coins: 0, upgrades: { coach: 0, training: 0, stadium: 0 } },   // see season.js
@@ -48,7 +49,7 @@ function loadState() {
         s.curriculum = 2;
       }
       // Merge defaults for any missing keys
-      return refundCoachUpgrade(refreshSavedCards(deepMerge(DEFAULT_STATE, s)));
+      return backfillCoins(refundCoachUpgrade(refreshSavedCards(deepMerge(DEFAULT_STATE, s))));
     }
   } catch(e) {}
   return JSON.parse(JSON.stringify(DEFAULT_STATE));
@@ -137,7 +138,10 @@ function touchStreak(state, date = new Date()) {
   if (now.forgiven) s.freeOn = today;
   s.count = now.count + 1;
   s.last = String(today);
+  const coins = Math.min(STUDY_COINS.streakStep * s.count, STUDY_COINS.streakMax);
+  state.season.coins += coins;
   saveState(state);
+  coinToast(coins, `day ${s.count} streak`);
   return state;
 }
 

@@ -68,7 +68,8 @@ const Lecture = (() => {
 
   function activity(ex, i, s) {
     const files = ex.files || [{ code: ex.code }];
-    return `<div class="lec-reveal">
+    return `${CodeRun.can(ex) ? CodeRun.html(ex) : ''}
+      <div class="lec-reveal">
         <button class="btn btn-secondary btn-sm" onclick="Lecture.reveal('hint')">${s.hint ? 'Hide the hint' : 'Show a hint'}</button>
         <button class="btn btn-secondary btn-sm" onclick="Lecture.reveal('sol')">${s.sol ? 'Hide the solution' : 'Show a solution'}</button>
       </div>
@@ -97,12 +98,16 @@ const Lecture = (() => {
       <p class="lec-note">Reworded from lecture ${esc(l.deck)}. The slides give no answers, so the answers and solutions are this app's own. Check anything doubtful with your instructor.</p>
     </div>`;
     VIZ.mountAll(el);
+    CodeRun.mount(el, ex);
   }
 
   const current = () => Math.min(at[lesson.id] || 0, LECTURE[lesson.id].length - 1);
   function answer(n) {
     const i = current(), s = seen(i);
-    if (n === LECTURE[lesson.id][i].ans) s.solved = true; else s.wrong.push(n);
+    const ex = LECTURE[lesson.id][i], right = n === ex.ans;
+    // the first answer ever given decides, so reloading and guessing again pays nothing
+    earnCoins(`clicker:${lesson.id}:${ex.title}`, right ? STUDY_COINS.clicker : 0, 'first try');
+    if (right) s.solved = true; else s.wrong.push(n);
     render(host, lesson);
   }
   function reveal(what) { const s = seen(current()); s[what] = !s[what]; render(host, lesson); }

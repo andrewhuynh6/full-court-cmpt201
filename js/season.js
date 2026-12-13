@@ -53,6 +53,8 @@ function renderUpgrades(host) {
   host.innerHTML = `
     <div class="season-head"><strong>${S.coins} coins</strong></div>
     <div class="season-note">Win a season game with at least ${COINS.need} of ${SEASON.clutch} clutch questions right to earn ${COINS.win} coins. Upgrades are permanent, and your edge still stops at ${SEASON.maxEdge} rating points.</div>
+    <div class="panel"><div class="panel-title">${icon('coins', 20)} More ways to earn coins</div>
+      <ul class="coin-ways">${COIN_WAYS.map(([what, pays, limit]) => `<li><span>${what}</span><b>${pays}</b><small>${limit}</small></li>`).join('')}</ul></div>
     <div class="arena" id="arena">Loading your arena…</div>
     <div class="season-note">Drag to turn it. Tap the stands, your coach or the training room to jump to that upgrade.</div>
     <div class="upgrade-grid">${Object.entries(UPGRADES).map(([key, u]) => {

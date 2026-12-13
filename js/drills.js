@@ -203,6 +203,7 @@ function finishDrill(timeUp) {
   const { d, ok, need, qs } = drill;
   const passed = ok >= need;
   touchStreak(AppState);
+  if (ok / qs.length >= STUDY_COINS.drillScore) earnCoins(`drill:${drillDay()}`, STUDY_COINS.drill, 'daily drill');
   let packIdx = -1;
   const s = drillState();
   if (passed && !s.done[d.id]) {

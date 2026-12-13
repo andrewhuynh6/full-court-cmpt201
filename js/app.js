@@ -300,7 +300,7 @@ function renderTeamPage() {
   const tabs = {
     lineup:   { label: 'Lineup',   title: 'My team', sub: 'Upgrade your starting five with collected cards',  render: renderLineup },
     season:   { label: 'Season',   title: 'Season',            sub: 'Win games with your starting five and what you know', render: renderSeason },
-    upgrades: { label: 'Upgrades', title: 'Upgrades',          sub: 'Spend the coins you earn from season wins',        render: renderUpgrades },
+    upgrades: { label: 'Upgrades', title: 'Upgrades',          sub: 'Spend the coins you earn from studying and winning',        render: renderUpgrades },
   };
   const tab = tabs[teamTab];
   document.getElementById('view-team').innerHTML = `

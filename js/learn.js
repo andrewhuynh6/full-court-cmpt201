@@ -456,7 +456,7 @@ function renderMCQ(sc, questions, mode) {
           <div style="font-family:'Bebas Neue',sans-serif;font-size:24px;color:var(--white);letter-spacing:1px">ALREADY COMPLETED</div>
           <div style="font-size:14px;color:var(--dim);margin-top:6px;margin-bottom:20px">XP already earned. Replay for practice?</div>
           <button class="btn btn-secondary" onclick="startMCQReplay('${mode}')">Replay</button>
-          ${mode==='practice' ? `<button class="btn btn-primary" style="margin-left:10px" onclick="switchStage('quiz')">Go to Quiz →</button>` : ''}
+          ${mode==='practice' ? `<button class="btn btn-primary" style="margin-left:10px" onclick="switchStage('quiz')">Go to Quiz →</button>` : LECTURE[id] ? `<button class="btn btn-primary" style="margin-left:10px" onclick="switchStage('lecture')">From lecture →</button>` : ''}
         </div>
       </div>`;
       return;
@@ -527,6 +527,10 @@ function nextMCQ(mode) {
         markQuiz(AppState, id, mcq.score, mcq.questions.length);
         xpEarned = Math.round(XP_REWARDS.quiz * (mcq.score / mcq.questions.length));
       }
+      if (isQuizDone(AppState, id) && mcq.score >= quizNeed(mcq.questions.length)) {
+        earnCoins(`quiz:${id}`, STUDY_COINS.quiz, 'quiz passed');
+        if (mcq.score === mcq.questions.length) earnCoins(`perfect:${id}`, STUDY_COINS.perfect, 'perfect score');
+      }
     }
     checkChapterComplete();
     saveState(AppState);
@@ -553,7 +557,7 @@ function renderMCQFinal(sc, mode) {
         <button class="btn ${short ? 'btn-primary' : 'btn-secondary'}" onclick="startMCQReplay('${mode}')">Try Again</button>
         ${mode==='practice'
           ? `<button class="btn btn-primary" onclick="switchStage('quiz')">Go to Quiz →</button>`
-          : `<button class="btn btn-gold" onclick="showChapter('${currentChapter.id}')">Back to Chapter</button>`}
+          : `${LECTURE[currentLesson.id] ? `<button class="btn btn-primary" onclick="switchStage('lecture')">From lecture →</button>` : ''}<button class="btn btn-gold" onclick="showChapter('${currentChapter.id}')">Back to Chapter</button>`}
       </div>
     </div>
   </div>`;

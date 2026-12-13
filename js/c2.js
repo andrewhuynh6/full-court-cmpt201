@@ -13,7 +13,7 @@ defLesson('t2', {
       'Thinking a context switch is free. Too many switches waste time.',
       mc('What is a context switch?', ['Stopping one process and running another', 'Starting a new process by using fork()', 'Moving a process over to another computer', 'Turning a process into a lightweight thread'], 'A context switch swaps the process on the CPU. The stopped process can resume exactly where it left off.')),
     step('The process lifecycle and preemption',
-      `<p>A program is loaded from disk and joins the <strong>ready queue</strong>. When <strong>scheduled</strong> it is executing on the CPU. From there it is <strong>preempted</strong> (back to the ready queue), goes to an <strong>I/O queue</strong> to wait for I/O and returns to ready, or is done. The <strong>scheduler</strong> is the kernel component that picks the next process to run.</p><ul><li><strong>Non-preemptive</strong>: a process gives up the core only when it finishes or blocks (I/O, child wait, sleep).</li><li><strong>Preemptive</strong>: the kernel can stop a process at any time.</li></ul>`,
+      `<p>A program is loaded from disk and joins the <strong>ready queue</strong>. When <strong>scheduled</strong> it is executing on the CPU. From there it is <strong>preempted</strong> (back to the ready queue), goes to an <strong>I/O queue</strong> to wait for I/O and returns to ready, or is done. The <strong>scheduler</strong> is the kernel component that picks the next process to run.</p><ul><li><strong>Non-preemptive</strong>: a process gives up the core only when it finishes or blocks (I/O, child wait, sleep).</li><li><strong>Preemptive</strong>: the kernel can stop a process at any time.</li></ul><p>In a <strong>preemptible kernel</strong>, (almost) all system calls can themselves be preempted while running inside the kernel. Linux's real-time patch set, <strong>PREEMPT_RT</strong>, was merged into the mainline kernel in September 2024.</p>`,
       'Which kind of scheduler you have decides how the algorithms behave.',
       'Calling a process that waits for I/O "preempted". It blocked on its own.',
       mc('In a non-preemptive scheduler, when does a process give up the CPU?', ['When it finishes or blocks on I/O', 'After a fixed time quantum has passed', 'When a shorter job arrives in the queue', 'Whenever the kernel decides to stop it'], 'Non-preemptive means the process keeps the core until it ends or blocks.')),
@@ -94,6 +94,34 @@ defLesson('t2', {
       'This is why malloc is much faster than a syscall for every request.',
       'Believing every malloc call asks the kernel for memory.',
       mc('What do <code>brk()</code> and <code>sbrk()</code> do?', ['Move the program break to grow the heap', 'Free a block back to the allocator', 'Create a brand new thread', 'Copy the whole stack elsewhere'], 'They change where the program break is, which makes the heap bigger or smaller.')),
+    step('Linked lists in C',
+      `<p>An allocator is built from a linked list, so know this code well. To change the <code>head</code> pointer itself, <code>append</code> takes its address, a <code>struct Node **</code>.</p>` + codeBlock(`
+struct Node { int data; struct Node *next; };
+
+void append(struct Node **head, int data) {
+  struct Node *node = malloc(sizeof(*node));
+  node->data = data;
+  node->next = NULL;
+  while (*head != NULL)          // walk to the last link
+    head = &(*head)->next;
+  *head = node;                  // works for an empty list too
+}
+
+void traverse(struct Node *head) {
+  for (; head != NULL; head = head->next)
+    printf("%d ", head->data);
+}
+
+// free everything: keep the next pointer before freeing
+struct Node *cur = head;
+while (cur != NULL) {
+  struct Node *temp = cur;
+  cur = cur->next;
+  free(temp);
+}`),
+      'malloc and free are a linked list walk underneath, so these moves come back in every allocator question.',
+      'Reading cur->next after free(cur). Save the next pointer first.',
+      mc('Why does append take <code>struct Node **head</code>?', ['So it can change the caller\'s head pointer', 'So the list can hold two data types', 'Because malloc returns a double pointer', 'So that the list is freed automatically'], 'With an empty list, append must set head itself. It can only do that through the address of head.')),
     step('The memory allocator',
       `<p>The <strong>memory allocator</strong> manages the heap. For each allocation request it finds space, and it tracks which parts of the heap are free. Over time the program allocates and frees regions of different sizes, which <strong>fragments</strong> the heap into used and free pieces.</p><p>We track the <strong>free</strong> blocks, not the used ones: we are given regions back from calls to <code>free()</code>. A <strong>linked list of free blocks</strong> does this.</p>`,
       'Knowing this makes malloc and free much less magical.',
@@ -157,7 +185,7 @@ defLesson('t2', {
       'Mixing up the two. Temporal is about time (same data again); spatial is about space (nearby data).',
       mc('A program just used locations 6 and 12. Which locations does SPATIAL locality suggest?', ['5, 7, 11, 13', '6 and 12 again', '0, 3, 9', '4, 8, 10, 14'], 'Spatial locality predicts nearby locations. Temporal locality predicts the same ones again.')),
     step('The virtual address space',
-      `<p><strong>Virtual memory</strong> is an abstraction: each process works in its own <strong>virtual address space</strong>, an imaginary space from 0 to 2<sup>64</sup> - 1 (or 2<sup>32</sup> - 1). The OS plus hardware build this space. User processes use virtual addresses; kernel components can deal with both virtual and physical.</p><p>Room analogy: the huge wall is the address space. Only some areas have a physical panel behind them. Access outside those areas fails with a <strong>page fault</strong>. A physical panel is a <strong>page frame</strong>.</p>`,
+      `<p><strong>Virtual memory</strong> is an abstraction: each process works in its own <strong>virtual address space</strong>, an imaginary space from 0 to 2<sup>64</sup> - 1 (or 2<sup>32</sup> - 1). The OS plus hardware build this space. User processes use virtual addresses; kernel components can deal with both virtual and physical.</p><p>Room analogy: the huge wall is the address space. Only some areas have a physical panel behind them. Access outside those areas fails with a <strong>page fault</strong>. A physical panel is a <strong>page frame</strong>.</p><p>Virtual memory has two parts: the <strong>virtual address space</strong> and <strong>address translation</strong>.</p>`,
       'Every process gets the illusion of a full private memory.',
       'Thinking a pointer holds a physical address. User code only sees virtual addresses.',
       mc('What do user-level processes work with?', ['Virtual addresses', 'Physical addresses', 'Disk sectors', 'Page frames'], 'Processes see only their virtual address space. The OS and hardware translate.')),
@@ -197,7 +225,7 @@ defLesson('t2', {
       'Thinking Optimal can be built. It requires knowing the future.',
       mc('Which replacement algorithm evicts the page that arrived in memory first?', ['FIFO', 'Optimal', 'LRU', 'Second-Chance'], 'First In, First Out replaces the oldest page, whatever its recent use.')),
     step('LRU, Second-Chance and thrashing',
-      `<ul><li><strong>LRU</strong> (least recently used): replace the page unused the longest. It approximates Optimal using the past, but tracking access times is hard to implement.</li><li><strong>Second-Chance</strong>: approximates LRU with a <strong>reference bit</strong> and a moving pointer. If the victim's bit is 1, clear it, leave the page and move on; if it is 0, replace it.</li></ul><p><strong>Thrashing</strong>: the OS keeps swapping pages in and out because the process touches a huge amount of memory (for example one value per 4 KB page).</p>`,
+      `<ul><li><strong>LRU</strong> (least recently used): replace the page unused the longest. It approximates Optimal using the past, but tracking access times is hard to implement.</li><li><strong>Second-Chance</strong>: approximates LRU with a <strong>reference bit</strong> and a moving pointer. If the victim's bit is 1, clear it, leave the page and move on; if it is 0, replace it.</li></ul><p><strong>Thrashing</strong>: the OS keeps swapping pages in and out because the process touches a huge amount of memory (for example one value per 4 KB page).</p><p>On the same example as before (4 frames, accesses 1, 2, 3, 4, 1, 2, 5, 1, 2, 3, 4, 5), LRU gives <strong>8 faults</strong>: between Optimal (6) and FIFO (10).</p>`,
       'The exam asks you to count page faults and find the next victim.',
       'Using FIFO when asked for LRU. LRU looks at the last use, not the arrival order.',
       mc('Pages have reference bits 1, 1, 0, 1 and the pointer is at the first. Which page does Second-Chance replace?', ['The third page (bit 0)', 'The first page', 'The fourth page', 'The second page'], 'The pointer clears the first two bits (1 to 0) and moves on. The third page has bit 0, so it is the victim.')),
