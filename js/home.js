@@ -139,6 +139,7 @@ function renderDashboard() {
             <button class="btn btn-primary btn-sm" onclick="navigate('drills')">Start a drill</button></div>
           ${seasonCardHtml()}
           ${fiveHtml()}
+          ${transferPanelHtml()}
         </aside>
       </div>
     </div>`;
