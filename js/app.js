@@ -56,7 +56,6 @@ function buildLayout() {
                 <div class="nav-item nav-phone" id="nav-games" onclick="navigate('drills')"><span class="nav-ico">${icon('target',22)}</span><span class="nav-short">Games</span></div>
         <div class="nav-section-label">Roster</div>
         ${navItem('team','My Team','team','users','Team')}
-        ${navItem('lab3d','Visualize 3D','lab3d','box','3D')}
         ${navItem('collection','Collection','collection','layers','Cards')}
         <div class="nav-item" id="nav-packs" onclick="openPacksIfAny()" style="cursor:pointer">
           <span class="nav-ico">${icon('gift',22)}</span><span class="nav-lbl">Open Packs</span>
@@ -292,6 +291,7 @@ let teamTab = 'lineup';      // 'lineup' | 'season' | 'upgrades'
 function setTeamTab(tab) {
   teamTab = tab;
   selectedSlotIdx = null;
+  partPicked = null;   // Upgrades opens on the whole arena, not the last close-up
   renderTeamPage();
 }
 

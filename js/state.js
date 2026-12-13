@@ -28,7 +28,7 @@ const DEFAULT_STATE = {
   coinsPaid: {},       // study rewards already paid, see coins.js
   chapters: {},        // { chapterId: { completed, gameday } }
   streak: { count: 0, last: '', freeOn: 0 },   // study days in a row, see touchStreak
-  season: { division: 3, cups: {}, cur: null, coins: 0, upgrades: { coach: 0, training: 0, stadium: 0 } },   // see season.js
+  season: { division: 3, cups: {}, cur: null, coins: 0, parts: {}, upgrades: { coach: 0, training: 0, stadium: 0 } },   // see season.js
   stats: {
     totalXP: 0,
     lessonsCompleted: 0,
@@ -49,7 +49,7 @@ function loadState() {
         s.curriculum = 2;
       }
       // Merge defaults for any missing keys
-      return backfillCoins(refundCoachUpgrade(refreshSavedCards(deepMerge(DEFAULT_STATE, s))));
+      return backfillCoins(refundLevelUpgrades(refundCoachUpgrade(refreshSavedCards(deepMerge(DEFAULT_STATE, s)))));
     }
   } catch(e) {}
   return JSON.parse(JSON.stringify(DEFAULT_STATE));

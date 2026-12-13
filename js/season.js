@@ -2,7 +2,8 @@
 // Ratings and luck decide the first three quarters. Three timed "clutch" questions decide the fourth,
 // so good cards help but you cannot win without knowing the material.
 // AppState.season = { division, cups: { [division]: true once its pack is paid }, cur: season in progress or null,
-//                     coins, upgrades: { coach, training, stadium } (levels 0 to 3, kept across seasons) }
+//                     coins, parts: { [partId]: true } (bought stadium and training parts, kept across seasons),
+//                     upgrades: the old level numbers, refunded once on load }
 
 const SEASON = { clutch: 3, points: 4, seconds: 60, swing: 14, perRating: 0.8, maxEdge: 10, winXP: 25 };
 const DIVISIONS = {
@@ -14,73 +15,143 @@ const RIVALS = ['Kernel Kings', 'Fork Hawks', 'Mutex Magic', 'Socket Rockets', '
 const ME = 0;   // your index in the league
 
 // Coins come only from wins with at least COINS.need clutch answers right.
-const COINS = { win: 100, need: 2, perStadium: 10 };
-const PRICES = [150, 300, 600, 900, 1200];   // cost of levels 1 to 5
-const RATING_CAP = 3;                         // levels 4 and 5 add rewards and looks, not rating
-const ratingBonus = key => Math.min(upgradeLevel(key), RATING_CAP);
-const winXP = () => SEASON.winXP + 10 * Math.max(0, upgradeLevel('training') - RATING_CAP);
-const UPGRADES = {
-  training: { name: 'Training facility', icon: 'dribbble', levels: ['+1 team rating', '+2 team rating', '+3 team rating', 'Weight room: +10 XP per season win', 'Performance lab: +20 XP per season win'] },
-  stadium:  { name: 'Stadium', icon: 'house', levels: ['+1 rating at home, +10 coins per win', '+2 rating at home, +20 coins per win', '+3 rating at home, +30 coins per win',
-    'Big screen and player tunnel: +40 coins per win', 'Championship arena: +50 coins per win'] },
+const COINS = { win: 100, need: 2 };
+// The stadium and the training facility are built one part at a time, in any order.
+const PARTS = {
+  stadium: [
+    { id: 'ribbon', name: 'LED ribbon boards', price: 150, coins: 10, desc: 'Screens wrap every stand and flash on each basket.' },
+    { id: 'tunnel', name: 'Player tunnel with smoke', price: 300, coins: 10, desc: 'Smoke, fire jets and your players running out.' },
+    { id: 'jumbotron', name: 'Jumbotron', price: 300, home: 1, desc: 'A four-sided screen hanging over centre court.' },
+    { id: 'deck', name: 'New upper deck', price: 600, home: 1, desc: 'A second tier of fans, banners and a full arena roof.' },
+    { id: 'suites', name: 'Luxury suites', price: 900, coins: 20, desc: 'Glass boxes with sofas, TVs and VIP guests.' },
+    { id: 'lights', name: 'Light show', price: 900, home: 1, desc: 'Moving beams, lasers, phone lights and confetti.' },
+  ],
+  training: [
+    { id: 'weights', name: 'Weight room', price: 150, rating: 1, desc: 'Squat rack, bench, deadlift platform and cables.' },
+    { id: 'machine', name: 'Shooting machine', price: 300, rating: 1, desc: 'Feeds your shooters and counts every make.' },
+    { id: 'ice', name: 'Ice baths', price: 300, xp: 10, desc: 'Cold pool, massage table and compression boots.' },
+    { id: 'film', name: 'Film room', price: 600, seconds: 3, desc: 'The squad studies plays on a big screen.' },
+    { id: 'court2', name: 'Second court', price: 900, rating: 1, desc: 'A whole new court for full scrimmages.' },
+    { id: 'lab', name: 'Sports science lab', price: 1200, xp: 10, desc: 'Motion capture, jump tests and live body data.' },
+  ],
 };
+const BUILDINGS = { stadium: { name: 'Stadium', icon: 'house' }, training: { name: 'Training facility', icon: 'dribbble' } };
+const ALL_PARTS = Object.values(PARTS).flat();
+const partById = id => ALL_PARTS.find(p => p.id === id);
+const ownsPart = id => !!AppState.season.parts[id];
+const partSum = key => ALL_PARTS.reduce((n, p) => n + (ownsPart(p.id) ? p[key] || 0 : 0), 0);
+const winXP = () => SEASON.winXP + partSum('xp');
+const winCoins = () => COINS.win + partSum('coins');
+const perkText = p => p.coins ? `+${p.coins} coins per win` : p.home ? `+${p.home} rating at home` : p.rating ? `+${p.rating} team rating`
+  : p.xp ? `+${p.xp} XP per win` : `+${p.seconds} seconds on clutch questions`;
+
+// Upgrades used to be bought as levels. Give those coins back once.
+function refundLevelUpgrades(state) {
+  const old = state.season?.upgrades;
+  if (!old) return state;
+  for (const key of ['training', 'stadium']) {
+    const level = Math.min(old[key] || 0, 5);
+    if (!level) continue;
+    const back = [150, 450, 1050, 1950, 3150][level - 1];
+    state.season.coins += back;
+    state.season.refunded = (state.season.refunded || 0) + back;
+    old[key] = 0;
+  }
+  return state;
+}
 
 // ── Upgrades ───────────────────────────────────────────────────────
 
-const upgradeLevel = key => AppState.season.upgrades[key];
-const clutchSeconds = () => SEASON.seconds + currentCoach().seconds;
-const gameRating = home => teamOVR(AppState.team) + currentCoach().rating + ratingBonus('training') + (home ? ratingBonus('stadium') : 0);
-const coinsFor = (won, right) => won && right >= COINS.need ? COINS.win + COINS.perStadium * upgradeLevel('stadium') : 0;
+const clutchSeconds = () => SEASON.seconds + currentCoach().seconds + partSum('seconds');
+const gameRating = home => teamOVR(AppState.team) + currentCoach().rating + partSum('rating') + (home ? partSum('home') : 0);
+const coinsFor = (won, right) => won && right >= COINS.need ? winCoins() : 0;
 
 // Regular season: you host 4 of the 7 games. In the Cup the higher seed hosts.
 function isHome(cur, opp) {
   return cur.stage === 'regular' ? cur.round % 2 === 0 : cur.seeds.indexOf(ME) < cur.seeds.indexOf(opp);
 }
 
-function buyUpgrade(key, e) {
-  if (e && e.detail > 1) return;   // a double click buys one level, not two
-  const S = AppState.season, level = S.upgrades[key], price = PRICES[level];
-  if (price === undefined || S.coins < price) return;
-  S.coins -= price;
-  S.upgrades[key]++;
+let partPicked = null;   // the part shown up close on the Upgrades tab
+let partBought = null;   // the part to build in front of you on the next render
+
+function buyPart(id, e) {
+  if (e && e.detail > 1) return;   // a double click buys one part, not two
+  const S = AppState.season, part = partById(id);
+  if (!part || ownsPart(id) || S.coins < part.price) return;
+  S.coins -= part.price;
+  S.parts[id] = true;
+  delete S.refunded;
   saveState(AppState);
+  partPicked = partBought = id;
   renderTeamPage();
-  showXPPopup(0, `✓ ${UPGRADES[key].name} is now level ${level + 1}.`);
+  showXPPopup(0, `✓ ${part.name} built. ${perkText(part)}.`);
 }
 
 function renderUpgrades(host) {
-  const S = AppState.season;
+  const S = AppState.season, built = ALL_PARTS.filter(p => ownsPart(p.id)).length;
+  const next = ALL_PARTS.filter(p => !ownsPart(p.id)).sort((a, b) => a.price - b.price)[0];
+  const stats = [['Home edge', '+' + (partSum('rating') + partSum('home'))], ['Away edge', '+' + partSum('rating')],
+    ['Win pays', winCoins() + ' coins'], ['Win XP', winXP()], ['Clutch clock', (SEASON.seconds + currentCoach().seconds + partSum('seconds')) + 's']];
   host.innerHTML = `
-    <div class="season-head"><strong>${S.coins} coins</strong></div>
-    <div class="season-note">Win a season game with at least ${COINS.need} of ${SEASON.clutch} clutch questions right to earn ${COINS.win} coins. Upgrades are permanent, and your edge still stops at ${SEASON.maxEdge} rating points.</div>
+    <div class="season-head"><strong>${S.coins} coins</strong> · ${built} of ${ALL_PARTS.length} parts built${
+      next ? ` · ${S.coins >= next.price ? `you can buy the ${next.name} now` : `${next.price - S.coins} more for the ${next.name}`}` : ' · everything is built'}</div>
+    ${S.refunded ? `<div class="season-note"><strong>Upgrades are now single parts.</strong> The ${S.refunded} coins you spent on levels are back in your balance.</div>` : ''}
+    <ul class="part-stats">${stats.map(([what, value]) => `<li><b>${value}</b><small>${what}</small></li>`).join('')}</ul>
+    <div class="season-note">Win a season game with at least ${COINS.need} of ${SEASON.clutch} clutch questions right to earn coins. Parts are permanent, and your edge still stops at ${SEASON.maxEdge} rating points.</div>
     <div class="panel"><div class="panel-title">${icon('coins', 20)} More ways to earn coins</div>
       <ul class="coin-ways">${COIN_WAYS.map(([what, pays, limit]) => `<li><span>${what}</span><b>${pays}</b><small>${limit}</small></li>`).join('')}</ul></div>
     <div class="arena" id="arena">Loading your arena…</div>
-    <div class="season-note">Drag to turn it. Tap the stands, your coach or the training room to jump to that upgrade.</div>
-    <div class="upgrade-grid">${Object.entries(UPGRADES).map(([key, u]) => {
-      const level = S.upgrades[key], price = PRICES[level];
-      return `<div class="panel" data-upgrade="${key}">
-        <div class="panel-title">${icon(u.icon, 20)} ${u.name} <span class="tag">${level ? 'Level ' + level : 'Starter'}</span></div>
-        <ul class="upgrade-levels">${u.levels.map((t, i) => `<li class="${i < level ? 'owned' : ''}">${i < level ? '✓ ' : ''}Level ${i + 1}: ${t}</li>`).join('')}</ul>
-        ${price === undefined ? '<span class="tag ok">MAX LEVEL</span>'
-          : `<button class="btn btn-gold btn-sm" ${S.coins < price ? 'disabled' : ''} onclick="buyUpgrade('${key}', event)">Level ${level + 1} · ${price} coins</button>`}
-      </div>`;
-    }).join('')}</div>`;
-  const mine = S.cur ? standings(S.cur).find(r => r.i === ME) : null;
-  Arena.mount(host.querySelector('#arena'), { ...S.upgrades, coach: coachArenaLevel() }, focusUpgrade,
+    <div class="season-note">Tap a ＋ tag, or anything you already own, to see it up close. Drag to turn.</div>
+    ${Object.entries(PARTS).map(([key, list]) => `
+      <div class="panel part-shop" data-building="${key}">
+        <div class="panel-title">${icon(BUILDINGS[key].icon, 20)} ${BUILDINGS[key].name} <span class="tag">${list.filter(p => ownsPart(p.id)).length} / ${list.length}</span></div>
+        <div class="part-grid">${list.map(p => `
+          <div class="part-tile${ownsPart(p.id) ? ' owned' : ''}${partPicked === p.id ? ' picked' : ''}" data-part="${p.id}">
+            <button type="button" class="part-look" onclick="viewPart('${p.id}', true)"><b>${p.name}</b><span>${perkText(p)}</span><small>${p.desc}</small></button>
+            ${ownsPart(p.id) ? '<span class="tag ok">✓ BUILT</span>'
+              : `<button type="button" class="btn btn-gold btn-sm" ${S.coins < p.price ? 'disabled' : ''} onclick="buyPart('${p.id}', event)">${p.price} coins</button>`}
+          </div>`).join('')}</div>
+      </div>`).join('')}`;
+  const card = document.createElement('div');
+  card.className = 'part-card';
+  card.hidden = true;
+  const fresh = partBought;
+  partBought = null;
+  fillPartCard(card, partPicked);
+  Arena.mount(host.querySelector('#arena'), { coach: coachArenaLevel(), owned: { ...S.parts }, selected: partPicked, fresh },
+    { pick: pickInArena, card },
     { five: AppState.team, coach: currentCoach().name, rival: S.cur && nextOpponent(S.cur) != null ? S.cur.teams[nextOpponent(S.cur)].name : '' });
+}
+
+function fillPartCard(card, id) {
+  const p = id && partById(id);
+  card.hidden = !p;
+  if (!p) return;
+  const coins = AppState.season.coins, owned = ownsPart(id);
+  card.innerHTML = `
+    <button type="button" class="part-card-close" aria-label="Back to the whole view" onclick="viewPart(null)">✕</button>
+    <span class="tag${owned ? ' ok' : ''}">${owned ? '✓ BUILT' : 'PREVIEW'}</span>
+    <b>${p.name}</b><span>${perkText(p)}</span>
+    ${owned ? '' : coins >= p.price ? `<button type="button" class="btn btn-gold btn-sm" onclick="buyPart('${id}', event)">Buy · ${p.price} coins</button>`
+      : `<small>${p.price} coins · you need ${p.price - coins} more</small>`}`;
+}
+
+// Flies the camera to a part (a part you do not own yet is shown as a preview). null goes back.
+function viewPart(id, scroll) {
+  partPicked = id;
+  document.querySelectorAll('.part-tile').forEach(t => t.classList.toggle('picked', t.dataset.part === id));
+  const card = document.querySelector('.part-card'), arena = document.getElementById('arena');
+  if (card) fillPartCard(card, id);
+  Arena.select(id);
+  if (scroll && arena) arena.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
 // The coach's corner of the arena grows with the rarity of the coach you use.
 const coachArenaLevel = () => ({ 'Rookie': 0, 'Starter': 1, 'All-Star': 2, 'Superstar': 3, 'Hall of Fame': 3 })[currentCoach().rarity];
 
-function focusUpgrade(key) {
-  if (key === 'coach') { setTeamTab('lineup'); showCoaches(); return; }
-  const card = document.querySelector(`[data-upgrade="${key}"]`);
-  if (!card) return;
-  card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  card.classList.add('picked');
-  setTimeout(() => card.classList.remove('picked'), 1600);
+function pickInArena(zone) {
+  if (zone === 'coach') { setTeamTab('lineup'); showCoaches(); return; }
+  viewPart(zone.startsWith('part:') ? zone.slice(5) : null);
 }
 
 // ── Engine ─────────────────────────────────────────────────────────
@@ -397,7 +468,7 @@ function renderSeason(host) {
       <li>A stronger lineup helps, but only up to ${SEASON.maxEdge} rating points over your opponent.</li>
       <li>Questions you missed come up first, then others from your finished lessons.</li>
       <li>Win the Cup to move up a division. The first Cup in each division earns a pack.</li>
-      <li>Wins with ${COINS.need} or more right earn coins for your coach, training facility and stadium.</li>
+      <li>Wins with ${COINS.need} or more right earn coins to build up your stadium and training facility.</li>
     </ul>`;
 
   if (!finishedLessons().length) {
@@ -423,8 +494,8 @@ function renderSeason(host) {
     const oppIndex = cur.game ? cur.game.opp : nextOpponent(cur), opp = cur.teams[oppIndex];
     const home = cur.game ? !!cur.game.home : isHome(cur, oppIndex), rating = gameRating(home);
     const parts = [`${teamOVR(AppState.team)} lineup`];
-    if (upgradeLevel('training')) parts.push(`+${upgradeLevel('training')} training`);
-    if (home && upgradeLevel('stadium')) parts.push(`+${upgradeLevel('stadium')} stadium`);
+    if (partSum('rating')) parts.push(`+${partSum('rating')} training`);
+    if (home && partSum('home')) parts.push(`+${partSum('home')} stadium`);
     const note = (parts.length > 1 ? parts.join(' ') : '') + (rating - opp.rating > SEASON.maxEdge ? `${parts.length > 1 ? ' · ' : ''}Your edge counts as +${SEASON.maxEdge}` : '');
     const title = cur.stage === 'regular' ? `Game ${cur.round + 1} of ${cur.rounds.length}` : cur.stage === 'semi' ? 'Cup semifinal' : 'Cup final';
     card = `<div class="panel">

@@ -1,13 +1,13 @@
 // FULL COURT — everything around the court: seats and crowd, scorer's table, benches, coach,
-// scoreboards and lights. Higher stadium levels add more of it.
+// scoreboard and lamps. The parts you buy are in arena-upgrades.js; `owned` says which ones to build.
 
 const ArenaStadium = (() => {
-  // Rows of lower seats per side, then rows of the upper deck, for stadium levels 0 to 5.
+  // Rows of lower seats per side, and of the upper deck once you build it.
   const ROWS = {
-    far:   { lower: [3, 7, 8, 11, 11, 11], upper: [0, 0, 0, 0, 7, 7] },
-    left:  { lower: [2, 2, 7, 10, 10, 10], upper: [0, 0, 0, 0, 6, 6] },
-    right: { lower: [2, 2, 7, 10, 10, 10], upper: [0, 0, 0, 0, 6, 6] },
-    near:  { lower: [0, 0, 2, 3, 3, 3],    upper: [0, 0, 0, 0, 0, 0] },   // kept low: the camera sits here
+    far:   { lower: 8, upper: 7 },
+    left:  { lower: 7, upper: 6 },
+    right: { lower: 7, upper: 6 },
+    near:  { lower: 2, upper: 0 },   // kept low: the camera sits here
   };
   // Where each side starts, which way it faces and how long it is.
   const SIDES = {
@@ -45,81 +45,107 @@ const ArenaStadium = (() => {
     return merge([bit(G.box(0.52, 0.07, 0.46), '#ffffff', [0, 0.36, 0.04]), bit(G.box(0.52, 0.55, 0.07), '#ffffff', [0, 0.62, -0.22])]);
   });
 
+  // Heights and depths of one side, shared with the parts that hang on it.
+  function shape(name, owned) {
+    const spec = SIDES[name], lower = ROWS[name].lower, upper = owned.has('deck') ? ROWS[name].upper : 0;
+    const top = 0.35 + lower * RISE, suites = owned.has('suites') && name !== 'near';
+    const gap = suites ? 2.75 : 1.5;                      // suites need headroom under the upper deck
+    return { spec, lower, upper, top, suites, gap, back: lower * STEP };
+  }
+
   // One side of the bowl: concrete steps, chairs and people.
-  function side(group, name, level, dim) {
-    const { solid, bit, G, painted, mesh, color, lit } = ArenaKit;
-    const spec = SIDES[name], lower = ROWS[name].lower[level], upper = ROWS[name].upper[level];
+  function side(group, name, owned, dim, tag) {
+    const { solid, bit, G, painted, color } = ArenaKit;
+    const geo = shape(name, owned), { spec, lower, upper, top, suites, gap, back } = geo;
     const holder = new THREE.Group();
     holder.position.set(spec.x, 0, spec.z);
     holder.rotation.y = spec.turn;
     group.add(holder);
-    if (!lower) return { holder, name, fans: null };
+    const fans = [], seatSpots = [];
+
+    // chairs and people on a set of rows
+    const crowd = (parent, rows, salt) => {
+      const seats = [];
+      rows.forEach((row, r) => {
+        for (let x = -spec.length / 2 + 0.5; x < spec.length / 2 - 0.4; x += GAP) {
+          const aisle = (x + spec.length / 2 - 5 + 600) % 6;
+          if (aisle < 0.45 || aisle > 5.55) continue;
+          seats.push({ x, y: row.height - 0.02, z: -row.depth, r, n: seats.length + salt });
+        }
+      });
+      const taken = seats.filter(s => ArenaGame.hash(s.n, name.length + 3) < 0.93);
+      const tint = (list, geometry, material, paint) => {
+        const inst = new THREE.InstancedMesh(geometry, material, list.length);
+        const m = new THREE.Matrix4();
+        list.forEach((s, i) => {
+          inst.setMatrixAt(i, m.makeTranslation(s.x, s.y, s.z));
+          inst.setColorAt(i, color(paint(s)).multiplyScalar(dim));
+        });
+        inst.frustumCulled = false;
+        parent.add(inst);
+        return inst;
+      };
+      tint(seats, chair(), painted(0.6), s => s.r % 5 === 4 ? '#1d2a6b' : '#8f1d1d');
+      const pick = (list, s, extra) => list[Math.floor(ArenaGame.hash(s.n, extra + name.length) * list.length)];
+      const bodies = tint(taken, fanBody(), painted(0.85), s => ArenaGame.hash(s.n, 9) < 0.35 ? '#ea580c' : pick(SHIRTS, s, 1));
+      const heads = tint(taken, fanHead(), painted(0.7), s => pick(SKIN, s, 2));
+      fans.push({ list: taken, bodies, heads });
+      seatSpots.push(...taken.map(s => [s.x, s.y + 1.02, s.z + 0.16]));
+    };
 
     const rows = [];
     for (let r = 0; r < lower; r++) rows.push({ depth: r * STEP, height: 0.35 + r * RISE });
-    for (let r = 0; r < upper; r++) rows.push({ depth: lower * STEP + 1.2 + r * STEP, height: 0.35 + lower * RISE + 1.5 + r * RISE * 1.2 });
     const steps = rows.map((row, i) => bit(G.box(spec.length, row.height, STEP), i % 2 ? '#3b4254' : '#444c60', [0, row.height / 2, -row.depth]));
-    steps.push(bit(G.box(spec.length, 0.8, 0.14), '#1c2438', [0, 0.4, 0.5]));
-    if (upper) {
-      const y = 0.35 + lower * RISE + 0.9, z = -lower * STEP - 0.45;
-      steps.push(bit(G.box(spec.length, 1.1, 0.25), '#141b2d', [0, y, z]));
-    }
-    // aisles
-    for (let x = -spec.length / 2 + 5; x < spec.length / 2 - 2; x += 6) rows.forEach(row => steps.push(bit(G.box(0.7, 0.04, STEP), '#8b93a6', [x, row.height + 0.02, -row.depth])));
-    solid(holder, steps, false, 0.92);
-
-    const seats = [];
-    rows.forEach((row, r) => {
-      for (let x = -spec.length / 2 + 0.5; x < spec.length / 2 - 0.4; x += GAP) {
-        const aisle = (x + spec.length / 2 - 5 + 600) % 6;
-        if (aisle < 0.45 || aisle > 5.55) continue;
-        seats.push({ x, y: row.height - 0.02, z: -row.depth, r, n: seats.length });
-      }
+    steps.push(bit(G.box(spec.length, 0.8, 0.14), '#1c2438', [0, 0.4, 0.5]), bit(G.box(spec.length, 0.07, 0.2), '#c2410c', [0, 0.83, 0.5]));
+    // aisles with step lights, and tunnels into the concourse
+    for (let x = -spec.length / 2 + 5; x < spec.length / 2 - 2; x += 6) rows.forEach(row => {
+      steps.push(bit(G.box(0.7, 0.04, STEP), '#8b93a6', [x, row.height + 0.02, -row.depth]),
+        bit(G.box(0.12, 0.05, 0.05), '#fde68a', [x - 0.38, row.height + 0.03, -row.depth + STEP / 2]),
+        bit(G.box(0.12, 0.05, 0.05), '#fde68a', [x + 0.38, row.height + 0.03, -row.depth + STEP / 2]));
     });
-    const taken = seats.filter(s => ArenaGame.hash(s.n, name.length + 3) < 0.93);
-    const tint = (list, geometry, material, paint) => {
-      const inst = new THREE.InstancedMesh(geometry, material, list.length);
-      const m = new THREE.Matrix4();
-      list.forEach((s, i) => {
-        inst.setMatrixAt(i, m.makeTranslation(s.x, s.y, s.z));
-        inst.setColorAt(i, color(paint(s)).multiplyScalar(dim));
-      });
-      inst.frustumCulled = false;
-      holder.add(inst);
-      return inst;
-    };
-    tint(seats, chair(), painted(0.6), s => s.r % 5 === 4 ? '#1d2a6b' : '#8f1d1d');
-    const pick = (list, s, salt) => list[Math.floor(ArenaGame.hash(s.n, salt + name.length) * list.length)];
-    const bodies = tint(taken, fanBody(), painted(0.85), s => ArenaGame.hash(s.n, 9) < 0.35 ? '#ea580c' : pick(SHIRTS, s, 1));
-    const heads = tint(taken, fanHead(), painted(0.7), s => pick(SKIN, s, 2));
+    solid(holder, steps, false, 0.92);
+    crowd(holder, rows, 0);
 
-    if (level >= 3) {   // light ribbon along the front of the stand
-      const ribbon = ArenaKit.texture(1024, 32, (ctx, W, H) => {
-        ctx.fillStyle = '#0b1228'; ctx.fillRect(0, 0, W, H);
-        ctx.font = "bold 28px 'Bebas Neue', Impact, sans-serif"; ctx.textBaseline = 'middle';
-        for (let x = 0; x < W; x += 256) { ctx.fillStyle = '#fb923c'; ctx.fillText('CMPT 201', x + 12, H / 2 + 2); ctx.fillStyle = '#7dd3fc'; ctx.fillText('LET’S GO!', x + 130, H / 2 + 2); }
-      });
-      ribbon.wrapS = THREE.RepeatWrapping;
-      mesh(holder, new THREE.PlaneGeometry(spec.length, 0.34), new THREE.MeshBasicMaterial({ map: ribbon, toneMapped: false }), 0, 0.55, 0.58);
-      if (upper) mesh(holder, new THREE.PlaneGeometry(spec.length, 0.55), new THREE.MeshBasicMaterial({ map: ribbon, toneMapped: false }), 0, 0.35 + lower * RISE + 0.95, -lower * STEP - 0.3);
-      holder.userData.ribbon = ribbon;
+    if (upper) {
+      const deck = tag(holder, 'deck'), base = top + gap - 0.55, front = back + 1.2 - STEP / 2;
+      const high = [];
+      for (let r = 0; r < upper; r++) high.push({ depth: back + 1.2 + r * STEP, height: top + gap + r * RISE * 1.2 });
+      const bits = high.map((row, i) => bit(G.box(spec.length, row.height - base, STEP), i % 2 ? '#3b4254' : '#444c60', [0, (row.height + base) / 2, -row.depth]));
+      bits.push(bit(G.box(spec.length, 0.55, 0.2), '#141b2d', [0, base + 0.28, -front + 0.08]),
+        bit(G.box(spec.length, 0.06, 0.06), '#cbd5e1', [0, top + gap + 0.5, -front + 0.05]));
+      for (let x = -spec.length / 2; x <= spec.length / 2; x += 2) bits.push(bit(G.box(0.06, 0.55, 0.06), '#94a3b8', [x, top + gap + 0.22, -front + 0.05]));
+      // the wall behind the lower bowl that carries it
+      const carry = back + (suites ? 2.3 : 0.55);
+      bits.push(bit(G.box(spec.length, base + 0.1, 0.25), '#111827', [0, (base + 0.1) / 2, -carry]));
+      for (let x = -spec.length / 2 + 0.2; x <= spec.length / 2; x += (spec.length - 0.4) / 5) bits.push(bit(G.box(0.3, base, 0.3), '#1f2937', [x, base / 2, -front - 0.1]));
+      // doorways halfway up, each with a green exit sign
+      const mid = high[3];
+      for (let x = -spec.length / 2 + 8; x < spec.length / 2 - 4; x += 12) {
+        bits.push(bit(G.box(1.5, 1.25, 0.12), '#05070f', [x, mid.height + 0.62, -mid.depth + STEP / 2 - 0.03]),
+          bit(G.box(1.75, 0.14, 0.18), '#94a3b8', [x, mid.height + 1.3, -mid.depth + STEP / 2]),
+          bit(G.box(0.6, 0.2, 0.05), '#22c55e', [x, mid.height + 1.5, -mid.depth + STEP / 2 + 0.04]));
+      }
+      solid(deck, bits, false, 0.9);
+      crowd(deck, high, 2000);
     }
-    return { holder, name, fans: { list: taken, bodies, heads } };
+    return { holder, name, fans, seatSpots, geo };
   }
 
   // The crowd sits, claps and every so often does a wave. `cheer` lifts everyone after a basket.
   function wave(section, t, cheer) {
-    if (!section.fans || !section.holder.visible) return;
-    const { list, bodies, heads } = section.fans, b = bodies.instanceMatrix.array, h = heads.instanceMatrix.array;
+    if (!section.holder.visible) return;
     const crest = ((t % 14) - 2) * 9 - 24;
-    for (let i = 0; i < list.length; i++) {
-      const s = list[i], d = s.x - crest;
-      let up = Math.max(0, Math.sin(t * 2.2 + s.n * 1.9)) * 0.025;
-      if (d > -2.5 && d < 2.5) up += (1 - Math.abs(d) / 2.5) * 0.42;
-      if (cheer) up += Math.max(0, Math.sin(t * 11 + s.n * 0.7)) * 0.2 * cheer;
-      b[i * 16 + 13] = h[i * 16 + 13] = s.y + up;
-    }
-    bodies.instanceMatrix.needsUpdate = heads.instanceMatrix.needsUpdate = true;
+    section.fans.forEach(({ list, bodies, heads }) => {
+      const b = bodies.instanceMatrix.array, h = heads.instanceMatrix.array;
+      for (let i = 0; i < list.length; i++) {
+        const s = list[i], d = s.x - crest;
+        let up = Math.max(0, Math.sin(t * 2.2 + s.n * 1.9)) * 0.025;
+        if (d > -2.5 && d < 2.5) up += (1 - Math.abs(d) / 2.5) * 0.42;
+        if (cheer) up += Math.max(0, Math.sin(t * 11 + s.n * 0.7)) * 0.2 * cheer;
+        b[i * 16 + 13] = h[i * 16 + 13] = s.y + up;
+      }
+      bodies.instanceMatrix.needsUpdate = heads.instanceMatrix.needsUpdate = true;
+    });
   }
 
   function scorePainter(rival) {
@@ -138,40 +164,42 @@ const ArenaStadium = (() => {
     };
   }
 
-  // Scoreboard: on the back wall at first, a hanging four-sided cube from level 4.
-  function scoreboard(group, level, rival) {
+  // Your first scoreboard hangs behind the far stand. The jumbotron replaces it.
+  function scoreboard(group, owned, rival) {
     const { mesh, solid, bit, G, texture } = ArenaKit;
+    const { lower, upper, top, gap, back, suites } = shape('far', owned);
     const screen = texture(640, 320, scorePainter(rival));
-    const face = new THREE.MeshBasicMaterial({ map: screen, toneMapped: false });
-    if (level >= 4) {
-      const y = 11.6;
-      solid(group, [bit(G.box(5.1, 2.9, 5.1), '#0f1526', [0, y, 0]), bit(G.box(5.4, 0.2, 5.4), '#c2410c', [0, y - 1.55, 0]),
-        bit(G.box(5.2, 0.16, 5.2), '#1c2438', [0, y + 1.53, 0]), ...[-2, 2].map(x => bit(G.cyl(0.05, 0.05, 8), '#64748b', [x, y + 5.5, 0]))]);
-      for (let i = 0; i < 4; i++) {
-        const a = i * Math.PI / 2;
-        mesh(group, new THREE.PlaneGeometry(4.8, 2.5), face, Math.sin(a) * 2.58, y, Math.cos(a) * 2.58).rotation.y = a;
-      }
-    } else {
-      const rows = ROWS.far.lower[level], z = -11 - rows * STEP - 0.2, y = 0.35 + rows * RISE + 2.4;
-      solid(group, [bit(G.box(7.4, 3.8, 0.3), '#0f1526', [0, y, z])]);
-      mesh(group, new THREE.PlaneGeometry(7, 3.5), face, 0, y, z + 0.17);
-    }
+    let y = top + (suites ? 3.9 : 3), z = -11 - back - (suites ? 2.15 : 0.45);
+    if (upper) { y = top + gap + (upper - 1) * RISE * 1.2 + 3; z = -11 - back - 1.2 - upper * STEP; }
+    solid(group, [bit(G.box(7.4, 3.8, 0.3), '#0f1526', [0, y, z])]);
+    mesh(group, new THREE.PlaneGeometry(7, 3.5), new THREE.MeshBasicMaterial({ map: screen, toneMapped: false }), 0, y, z + 0.17);
     return screen;
   }
 
-  // Gym walls for the small venue; a dark arena shell takes over at level 3.
-  function walls(group, level) {
-    if (level >= 3) return;
-    const { solid, bit, G, mesh, lit } = ArenaKit;
-    const rows = ROWS.far.lower[level], z = -11 - rows * STEP - 0.7, height = 0.35 + rows * RISE + 5;
+  // Brick gym wall with windows, clock and banners until the upper deck turns it into an arena.
+  function walls(group, owned) {
+    if (owned.has('deck')) return;
+    const { solid, bit, G, mesh, lit, texture } = ArenaKit;
+    const { top, back, suites } = shape('far', owned);
+    const z = -11 - back - (suites ? 2.45 : 0.75), height = top + 5.4;
     const bits = [bit(G.box(40, height, 0.4), '#7a4434', [0, height / 2, z])];
     for (let y = 0.5; y < height; y += 0.5) bits.push(bit(G.box(40, 0.04, 0.02), '#a9715c', [0, y, z + 0.21]));
     bits.push(bit(G.box(40, 0.3, 0.6), '#d6d3d1', [0, height, z]));
-    for (let x = -17; x <= 17; x += 4.25) if (Math.abs(x) > 4.5) bits.push(bit(G.box(2.5, 1.9, 0.1), '#334155', [x, height - 1.7, z + 0.22]));
+    for (let x = -20; x <= 20; x += 8) bits.push(bit(G.box(0.55, height, 0.7), '#5b3226', [x, height / 2, z + 0.15]));
+    const windows = [-17, -12.75, -8.5, 8.5, 12.75, 17];
+    windows.forEach(x => bits.push(bit(G.box(2.5, 1.9, 0.1), '#334155', [x, height - 1.7, z + 0.22]),
+      bit(G.box(2.7, 0.12, 0.2), '#d6d3d1', [x, height - 2.72, z + 0.28])));
     solid(group, bits, false, 0.95);
-    for (let x = -17; x <= 17; x += 4.25) if (Math.abs(x) > 4.5) {
-      [[-0.6, 0.45], [0.6, 0.45], [-0.6, -0.45], [0.6, -0.45]].forEach(([dx, dy]) => mesh(group, G.box(1.08, 0.78, 0.05), lit('#cfe6ff'), x + dx, height - 1.7 + dy, z + 0.3));
-    }
+    windows.forEach(x => [[-0.6, 0.45], [0.6, 0.45], [-0.6, -0.45], [0.6, -0.45]].forEach(([dx, dy]) =>
+      mesh(group, G.box(1.08, 0.78, 0.05), lit('#cfe6ff'), x + dx, height - 1.7 + dy, z + 0.3)));
+    [-4.9, 4.9].forEach((x, i) => {
+      const flag = texture(128, 256, (ctx, W, H) => {
+        ctx.fillStyle = i ? '#1d2a6b' : '#9a3412'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = '#fde68a'; ctx.fillRect(0, 0, W, 12);
+        ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = "bold 46px 'Bebas Neue', Impact, sans-serif";
+        ctx.fillText(i ? 'SFU' : 'GO', W / 2, H * 0.4); ctx.fillText(i ? 'PRIDE' : 'TEAM', W / 2, H * 0.62);
+      });
+      mesh(group, new THREE.PlaneGeometry(1.4, 2.8), new THREE.MeshBasicMaterial({ map: flag }), x, height - 2, z + 0.36);
+    });
   }
 
   // Scorer's table, ad boards, both benches, camera crews.
@@ -244,92 +272,86 @@ const ArenaStadium = (() => {
     };
   }
 
-  // Lamps overhead, light shafts from level 3, and the level 5 extras.
-  function show(group, level) {
-    const { solid, bit, G, mesh, lit, once, texture } = ArenaKit;
-    const ticks = [];
-    const flare = once('flare', () => new THREE.SpriteMaterial({
-      map: texture(128, 128, (ctx) => {
-        const g = ctx.createRadialGradient(64, 64, 2, 64, 64, 62);
-        g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,240,200,.45)'); g.addColorStop(1, 'rgba(255,240,200,0)');
-        ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128);
-      }), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
-    }));
-    const lamp = (x, y, z, size) => { const s = new THREE.Sprite(flare); s.position.set(x, y, z); s.scale.set(size, size, 1); s.raycast = () => {}; group.add(s); };
-    const high = level >= 3 ? 15 : 9;
-    for (const x of [-12, -6, 0, 6, 12]) {
-      if (level >= 4 && x === 0) continue;
-      solid(group, [bit(G.box(1.4, 0.18, 0.5), '#111827', [x, high, -9]), bit(G.box(0.06, 1.2, 0.06), '#475569', [x, high + 0.7, -9])]);
-      lamp(x, high - 0.2, -8.8, 2.6);
-    }
-    if (level >= 3) {
-      const beams = [[-15, -12, '#fff1d6'], [15, -12, '#cfe3ff'], [-18, 8, '#ffd9c2'], [18, 8, '#d9ffe3']].map(([x, z, tone]) => {
-        const arm = new THREE.Group();
-        arm.position.set(x, 15, z);
-        const cone = new THREE.Mesh(new THREE.ConeGeometry(3.4, 19, 24, 1, true).translate(0, -9.5, 0),
-          once(`beam ${tone}`, () => new THREE.MeshBasicMaterial({ color: tone, transparent: true, opacity: 0.045, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })));
-        cone.raycast = () => {};
-        arm.add(cone);
-        group.add(arm);
-        lamp(x, 15, z, 3.2);
-        return { arm, x, z };
-      });
-      const sweep = level >= 5 ? 0.3 : 0.06;
-      ticks.push(t => beams.forEach(({ arm, x, z }, i) => {
-        arm.rotation.z = -Math.atan2(x, 15) * 0.8 + Math.sin(t * 0.7 + i) * sweep;
-        arm.rotation.x = Math.atan2(z, 15) * 0.8 + Math.cos(t * 0.55 + i * 2) * sweep;
-      }));
-    }
-    if (level >= 4) {   // player tunnel in the left corner
-      solid(group, [bit(G.box(0.5, 2.8, 2.4), '#c2410c', [-16.9, 1.4, -10.4], [0, -0.7, 0]), bit(G.box(0.2, 2.4, 1.7), '#05070f', [-16.62, 1.2, -10.18], [0, -0.7, 0]), bit(G.box(0.6, 0.4, 2.6), '#111827', [-16.85, 3, -10.4], [0, -0.7, 0])], true);
-    }
-    if (level >= 5) {   // championship banners, trophy, courtside guests, confetti
-      ['2022', '2023', '2024', '2025', '2026'].forEach((year, i) => {
-        const cloth = texture(128, 256, (ctx, W, H) => {
-          ctx.fillStyle = '#9a3412'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = '#fde68a'; ctx.fillRect(0, 0, W, 12); ctx.fillRect(0, H - 12, W, 12);
-          ctx.textAlign = 'center'; ctx.font = "bold 46px 'Bebas Neue', Impact, sans-serif";
-          ctx.fillText('CUP', W / 2, H * 0.36); ctx.fillStyle = '#fff'; ctx.font = "bold 54px 'Bebas Neue', Impact, sans-serif"; ctx.fillText(year, W / 2, H * 0.68);
-        });
-        const flag = mesh(group, new THREE.PlaneGeometry(1.5, 3), new THREE.MeshBasicMaterial({ map: cloth, side: THREE.DoubleSide }), -10 + i * 5, 14, -17);
-        ticks.push(t => { flag.rotation.y = Math.sin(t * 0.6 + i) * 0.18; });
-      });
-      const gold = once('gold', () => new THREE.MeshStandardMaterial({ color: ArenaKit.color('#f5c542'), metalness: 0.95, roughness: 0.22 }));
-      solid(group, [bit(G.box(0.8, 0.9, 0.8), '#111827', [5.2, 0.45, -8.1])], true);
-      mesh(group, new THREE.LatheGeometry([[0.001, 0], [0.22, 0], [0.2, 0.06], [0.06, 0.12], [0.05, 0.3], [0.22, 0.42], [0.3, 0.72], [0.27, 0.74], [0.001, 0.5]].map(([x, y]) => new THREE.Vector2(x, y)), 24), gold, 5.2, 0.9, -8.1, true);
-      for (let i = 0; i < 12; i++) {
-        const x = -5.5 + i;
-        ArenaKit.statue(group, { shirt: ['#111827', '#f8fafc', '#be123c'][i % 3], trim: '#e5e7eb', pants: true, sleeves: true, seed: i }, { sit: 1 }, x, 8.9, Math.PI);
-      }
-      const COUNT = 260, tones = ['#facc15', '#fb923c', '#38bdf8', '#f472b6', '#4ade80'];
-      const flakes = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.14, 0.2), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, toneMapped: false }), COUNT);
-      for (let i = 0; i < COUNT; i++) flakes.setColorAt(i, ArenaKit.color(tones[i % 5]));
-      flakes.frustumCulled = false;
-      flakes.raycast = () => {};
-      group.add(flakes);
-      const dummy = new THREE.Object3D();
-      ticks.push(t => {
-        const fall = t % 24;                               // a burst every so often
-        flakes.visible = fall < 9;
-        if (!flakes.visible) return;
-        for (let i = 0; i < COUNT; i++) {
-          dummy.position.set(-14 + (i * 7.31) % 28 + Math.sin(t * 2 + i) * 0.3, 14 - fall * (1.5 + (i % 5) * 0.25) + (i % 11) * 0.6, -7 + (i * 3.77) % 14);
-          dummy.rotation.set(t * 3 + i, t * 4 + i * 2, i);
-          dummy.updateMatrix();
-          flakes.setMatrixAt(i, dummy.matrix);
-        }
-        flakes.instanceMatrix.needsUpdate = true;
-      });
-    }
-    return ticks;
+  const flare = () => ArenaKit.once('flare', () => new THREE.SpriteMaterial({
+    map: ArenaKit.texture(128, 128, ctx => {
+      const g = ctx.createRadialGradient(64, 64, 2, 64, 64, 62);
+      g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,240,200,.45)'); g.addColorStop(1, 'rgba(255,240,200,0)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128);
+    }), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
+  }));
+  function glow(group, x, y, z, size) {
+    const s = new THREE.Sprite(flare());
+    s.position.set(x, y, z);
+    s.scale.set(size, size, 1);
+    s.raycast = () => {};
+    group.add(s);
+    return s;
   }
 
-  function build(group, level, details) {
-    const dim = level >= 4 ? 0.6 : level >= 3 ? 0.72 : 1;   // big arenas keep the crowd in shadow
-    const sections = Object.keys(SIDES).map(name => side(group, name, level, dim));
-    walls(group, level);
-    const screen = scoreboard(group, level, details.rival);
+  function lamps(group, owned) {
+    const { solid, bit, G } = ArenaKit;
+    const high = owned.has('deck') ? 15 : 9.4;
+    for (const x of [-12, -6, 0, 6, 12]) {
+      if (owned.has('jumbotron') && x === 0) continue;
+      solid(group, [bit(G.box(1.4, 0.18, 0.5), '#111827', [x, high, -9]), bit(G.box(0.06, 1.2, 0.06), '#475569', [x, high + 0.7, -9])]);
+      glow(group, x, high - 0.2, -8.8, 2.6);
+    }
+  }
+
+  // The small things that make it a real game night: mascot, cheerleaders, ball cart, water station.
+  function extras(group) {
+    const { person, pose, solid, bit, G, basketball } = ArenaKit;
+    const bear = person({ shirt: '#c2410c', trim: '#f8fafc', number: '201', name: 'FORKY', club: 'CMPT201', seed: 1, beard: false, shoes: '#fbbf24' });
+    solid(bear.head, [bit(G.ball(0.3, 20, 16), '#92501f', [0, 0.27, 0]), ...[-0.22, 0.22].flatMap(x => [bit(G.ball(0.11), '#92501f', [x, 0.52, 0]), bit(G.ball(0.06), '#f2c49b', [x, 0.52, 0.07])]),
+      bit(G.ball(0.13), '#f2c49b', [0, 0.19, 0.24], [], [1.1, 0.8, 0.8]), bit(G.ball(0.045), '#111827', [0, 0.23, 0.35]),
+      ...[-0.1, 0.1].flatMap(x => [bit(G.ball(0.06), '#ffffff', [x, 0.36, 0.26]), bit(G.ball(0.03), '#111827', [x, 0.36, 0.31])])], true);
+    group.add(bear.root);
+    const squad = [0, 1, 2, 3].map(i => {
+      const fan = person({ shirt: i % 2 ? '#f8fafc' : '#c2410c', trim: '#1d2a6b', number: '', club: 'SFU', seed: i + 2, height: 0.94, beard: false });
+      fan.arms.forEach(a => solid(a.elbow, [bit(G.ball(0.15, 8, 6), i % 2 ? '#f97316' : '#fbbf24', [0, -0.36, 0])]));
+      group.add(fan.root);
+      fan.root.position.set(14.6 + (i % 2) * 0.5, 0, 6.4 + i * 1.05);
+      fan.root.rotation.y = -Math.PI / 2;
+      return fan;
+    });
+    // ball cart and water station
+    const cart = [bit(G.box(2, 0.06, 0.6), '#9ca3af', [-13.2, 0.35, -8.3]), bit(G.box(2, 0.06, 0.6), '#9ca3af', [-13.2, 0.85, -8.3]),
+      ...[-0.98, 0.98].flatMap(x => [bit(G.box(0.06, 0.9, 0.6), '#6b7280', [-13.2 + x, 0.55, -8.3])]),
+      bit(G.box(1.1, 0.75, 0.6), '#f8fafc', [13, 0.38, -8.5]), bit(G.cyl(0.22, 0.22, 0.5), '#38bdf8', [12.75, 1, -8.5]), bit(G.cyl(0.22, 0.22, 0.5), '#f97316', [13.3, 1, -8.5])];
+    for (let i = 0; i < 9; i++) cart.push(bit(G.cyl(0.05, 0.04, 0.14, 8), '#f8fafc', [12.6 + i * 0.1, 0.83, -8.25]));
+    solid(group, cart, true);
+    [0.5, 1].forEach(y => { for (let i = 0; i < 6; i++) basketball(group).position.set(-13.95 + i * 0.3, y, -8.3); });
+    return t => {
+      const hop = Math.abs(Math.sin(t * 3.2));
+      bear.root.position.set(12.4 + Math.sin(t * 0.5) * 1.6, hop * 0.18, -7.5);
+      bear.root.rotation.y = Math.sin(t * 0.8) * 0.7;
+      pose(bear, { up: 0.5 + 0.5 * Math.sin(t * 3.2), wide: 0.25 });
+      squad.forEach((fan, i) => {
+        const beat = t * 4 + i * 0.8;
+        pose(fan, { up: Math.max(0, Math.sin(beat)), wide: 0.45 + 0.35 * Math.cos(beat), crouch: Math.max(0, -Math.sin(beat)) * 0.6 });
+      });
+    };
+  }
+
+  function build(group, owned, details, registry) {
+    // Every bought part goes in its own group: tappable, and able to rise into place when new.
+    const tag = (parent, id) => {
+      const g = new THREE.Group();
+      g.userData.zone = `part:${id}`;
+      parent.add(g);
+      (registry[id] ||= []).push(g);
+      return g;
+    };
+    const dim = owned.has('lights') ? 0.55 : owned.has('deck') ? 0.68 : 1;   // big arenas keep the crowd in shadow
+    const sections = Object.keys(SIDES).map(name => side(group, name, owned, dim, tag));
+    walls(group, owned);
+    const screens = owned.has('jumbotron') ? [] : [scoreboard(group, owned, details.rival)];
     const ads = sideline(group, details.rival);
-    const ticks = show(group, level);
+    lamps(group, owned);
+    const ticks = [extras(group)];
+    const parts = ArenaUpgrades.build({ group, owned, details, sections, tag, rival: details.rival });
+    ticks.push(...parts.ticks);
+    screens.push(...parts.screens);
     let painted = '';
     return {
       sections,
@@ -337,14 +359,13 @@ const ArenaStadium = (() => {
         const cheer = game.p > 7.05 && game.now.made ? 1 - (game.p - 7.05) / 0.95 : 0;
         sections.forEach(section => wave(section, t, cheer));
         ads.offset.x = (t * 0.02) % 1;
-        sections.forEach(s => { if (s.holder.userData.ribbon) s.holder.userData.ribbon.offset.x = (t * 0.05) % 1; });
-        ticks.forEach(tick => tick(t));
+        ticks.forEach(tick => tick(t, cheer));
         const now = ArenaGame.board(t), note = cheer > 0.2 ? (game.now.points === 3 ? 'THREE!' : 'BUCKET!') : '';
         const key = `${now.score} ${now.quarter} ${now.clock} ${note}`;
-        if (key !== painted) { painted = key; screen.userData.redraw(now, note); }
+        if (key !== painted) { painted = key; screens.forEach(screen => screen.userData.redraw(now, note)); }
       },
     };
   }
 
-  return { build, coach };
+  return { build, coach, scorePainter, shape, glow };
 })();
