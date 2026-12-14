@@ -16,7 +16,7 @@ const ME = 0;   // your index in the league
 
 // Coins come only from wins with at least COINS.need clutch answers right.
 const COINS = { win: 100, need: 2 };
-// The stadium and the training facility are built one part at a time, in any order.
+// The stadium and the training centre are built one part at a time. A part with `needs` unlocks after that one.
 const PARTS = {
   stadium: [
     { id: 'ribbon', name: 'LED ribbon boards', price: 150, coins: 10, desc: 'Screens wrap every stand and flash on each basket.' },
@@ -25,20 +25,34 @@ const PARTS = {
     { id: 'deck', name: 'New upper deck', price: 600, home: 1, desc: 'A second tier of fans, banners and a full arena roof.' },
     { id: 'suites', name: 'Luxury suites', price: 900, coins: 20, desc: 'Glass boxes with sofas, TVs and VIP guests.' },
     { id: 'lights', name: 'Light show', price: 900, home: 1, desc: 'Moving beams, lasers, phone lights and confetti.' },
+    { id: 'floor', name: 'Signature hardwood floor', price: 800, coins: 5, desc: 'Parquet squares, deep red lanes and a gold centre logo.' },
+    { id: 'courtside', name: 'Courtside seats', price: 1200, coins: 10, needs: 'floor', desc: 'Two rows of leather chairs right on the sideline.' },
+    { id: 'concourse', name: 'Food concourse', price: 1400, coins: 10, needs: 'deck', desc: 'Burger, popcorn and drink stands with queues of fans.' },
+    { id: 'store', name: 'Team store', price: 1200, coins: 10, needs: 'concourse', desc: 'Jerseys, caps and balls, with your two stars on display.' },
+    { id: 'broadcast', name: 'Broadcast booth and cameras', price: 1800, coins: 15, needs: 'jumbotron', desc: 'Commentators, a camera crane and a camera flying on cables.' },
+    { id: 'plaza', name: 'Entrance plaza', price: 3000, coins: 20, needs: 'suites', desc: 'The arena from outside: queues, search lights and a bronze player.' },
   ],
   training: [
-    { id: 'weights', name: 'Weight room', price: 150, rating: 1, desc: 'Squat rack, bench, deadlift platform and cables.' },
+    { id: 'weights', name: 'Weight room', price: 150, rating: 1, desc: 'Squat rack, bench, deadlifts and dumbbells, with spotters.' },
     { id: 'machine', name: 'Shooting machine', price: 300, rating: 1, desc: 'Feeds your shooters and counts every make.' },
-    { id: 'ice', name: 'Ice baths', price: 300, xp: 10, desc: 'Cold pool, massage table and compression boots.' },
+    { id: 'ice', name: 'Ice baths', price: 300, xp: 10, desc: 'Cold plunge, compression boots and a therapist timing it.' },
     { id: 'film', name: 'Film room', price: 600, seconds: 3, desc: 'The squad studies plays on a big screen.' },
     { id: 'court2', name: 'Second court', price: 900, rating: 1, desc: 'A whole new court for full scrimmages.' },
     { id: 'lab', name: 'Sports science lab', price: 1200, xp: 10, desc: 'Motion capture, jump tests and live body data.' },
+    { id: 'locker', name: 'Locker room', price: 800, xp: 5, desc: 'Your own lockers, benches and a plan for the day.' },
+    { id: 'physio', name: 'Physio clinic', price: 1200, xp: 10, needs: 'locker', desc: 'Treatment tables, ankle taping and stretching.' },
+    { id: 'nutrition', name: 'Nutrition kitchen', price: 1400, xp: 10, needs: 'locker', desc: 'A chef, a game day menu and tables to eat at.' },
+    { id: 'track', name: 'Sprint track', price: 1600, rating: 1, needs: 'weights', desc: 'Timed sprints and sled pushes.' },
+    { id: 'hydro', name: 'Hydrotherapy pool', price: 2000, xp: 15, needs: 'ice', desc: 'A warm pool with an underwater treadmill.' },
+    { id: 'analytics', name: 'Analytics room', price: 2400, seconds: 4, needs: 'film', desc: 'Shot charts and player load on the big screens.' },
   ],
 };
-const BUILDINGS = { stadium: { name: 'Stadium', icon: 'house' }, training: { name: 'Training facility', icon: 'dribbble' } };
+const BUILDINGS = { stadium: { name: 'Stadium', icon: 'house' }, training: { name: 'Training centre', icon: 'dribbble' } };
 const ALL_PARTS = Object.values(PARTS).flat();
 const partById = id => ALL_PARTS.find(p => p.id === id);
 const ownsPart = id => !!AppState.season.parts[id];
+// The part that has to be built first, if it is still missing.
+const partLock = p => p.needs && !ownsPart(p.needs) ? partById(p.needs) : null;
 const partSum = key => ALL_PARTS.reduce((n, p) => n + (ownsPart(p.id) ? p[key] || 0 : 0), 0);
 const winXP = () => SEASON.winXP + partSum('xp');
 const winCoins = () => COINS.win + partSum('coins');
@@ -77,7 +91,7 @@ let partBought = null;   // the part to build in front of you on the next render
 function buyPart(id, e) {
   if (e && e.detail > 1) return;   // a double click buys one part, not two
   const S = AppState.season, part = partById(id);
-  if (!part || ownsPart(id) || S.coins < part.price) return;
+  if (!part || ownsPart(id) || partLock(part) || S.coins < part.price) return;
   S.coins -= part.price;
   S.parts[id] = true;
   delete S.refunded;
@@ -89,7 +103,7 @@ function buyPart(id, e) {
 
 function renderUpgrades(host) {
   const S = AppState.season, built = ALL_PARTS.filter(p => ownsPart(p.id)).length;
-  const next = ALL_PARTS.filter(p => !ownsPart(p.id)).sort((a, b) => a.price - b.price)[0];
+  const next = ALL_PARTS.filter(p => !ownsPart(p.id) && !partLock(p)).sort((a, b) => a.price - b.price)[0];
   const stats = [['Home edge', '+' + (partSum('rating') + partSum('home'))], ['Away edge', '+' + partSum('rating')],
     ['Win pays', winCoins() + ' coins'], ['Win XP', winXP()], ['Clutch clock', (SEASON.seconds + currentCoach().seconds + partSum('seconds')) + 's']];
   host.innerHTML = `
@@ -97,7 +111,7 @@ function renderUpgrades(host) {
       next ? ` · ${S.coins >= next.price ? `you can buy the ${next.name} now` : `${next.price - S.coins} more for the ${next.name}`}` : ' · everything is built'}</div>
     ${S.refunded ? `<div class="season-note"><strong>Upgrades are now single parts.</strong> The ${S.refunded} coins you spent on levels are back in your balance.</div>` : ''}
     <ul class="part-stats">${stats.map(([what, value]) => `<li><b>${value}</b><small>${what}</small></li>`).join('')}</ul>
-    <div class="season-note">Win a season game with at least ${COINS.need} of ${SEASON.clutch} clutch questions right to earn coins. Parts are permanent, and your edge still stops at ${SEASON.maxEdge} rating points.</div>
+    <div class="season-note">Win a season game with at least ${COINS.need} of ${SEASON.clutch} clutch questions right to earn coins. Parts are permanent. Some unlock after another part is built, and your edge still stops at ${SEASON.maxEdge} rating points.</div>
     <div class="panel"><div class="panel-title">${icon('coins', 20)} More ways to earn coins</div>
       <ul class="coin-ways">${COIN_WAYS.map(([what, pays, limit]) => `<li><span>${what}</span><b>${pays}</b><small>${limit}</small></li>`).join('')}</ul></div>
     <div class="arena" id="arena">Loading your arena…</div>
@@ -109,6 +123,7 @@ function renderUpgrades(host) {
           <div class="part-tile${ownsPart(p.id) ? ' owned' : ''}${partPicked === p.id ? ' picked' : ''}" data-part="${p.id}">
             <button type="button" class="part-look" onclick="viewPart('${p.id}', true)"><b>${p.name}</b><span>${perkText(p)}</span><small>${p.desc}</small></button>
             ${ownsPart(p.id) ? '<span class="tag ok">✓ BUILT</span>'
+              : partLock(p) ? `<span class="part-lock">🔒 Build ${partLock(p).name} first · ${p.price} coins</span>`
               : `<button type="button" class="btn btn-gold btn-sm" ${S.coins < p.price ? 'disabled' : ''} onclick="buyPart('${p.id}', event)">${p.price} coins</button>`}
           </div>`).join('')}</div>
       </div>`).join('')}`;
@@ -132,7 +147,8 @@ function fillPartCard(card, id) {
     <button type="button" class="part-card-close" aria-label="Back to the whole view" onclick="viewPart(null)">✕</button>
     <span class="tag${owned ? ' ok' : ''}">${owned ? '✓ BUILT' : 'PREVIEW'}</span>
     <b>${p.name}</b><span>${perkText(p)}</span>
-    ${owned ? '' : coins >= p.price ? `<button type="button" class="btn btn-gold btn-sm" onclick="buyPart('${id}', event)">Buy · ${p.price} coins</button>`
+    ${owned ? '' : partLock(p) ? `<small>🔒 Build ${partLock(p).name} first · ${p.price} coins</small>`
+      : coins >= p.price ? `<button type="button" class="btn btn-gold btn-sm" onclick="buyPart('${id}', event)">Buy · ${p.price} coins</button>`
       : `<small>${p.price} coins · you need ${p.price - coins} more</small>`}`;
 }
 
@@ -468,7 +484,7 @@ function renderSeason(host) {
       <li>A stronger lineup helps, but only up to ${SEASON.maxEdge} rating points over your opponent.</li>
       <li>Questions you missed come up first, then others from your finished lessons.</li>
       <li>Win the Cup to move up a division. The first Cup in each division earns a pack.</li>
-      <li>Wins with ${COINS.need} or more right earn coins to build up your stadium and training facility.</li>
+      <li>Wins with ${COINS.need} or more right earn coins to build up your stadium and training centre.</li>
     </ul>`;
 
   if (!finishedLessons().length) {

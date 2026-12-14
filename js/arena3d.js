@@ -1,29 +1,42 @@
 // FULL COURT — your home arena on the Upgrades tab: a live 3D game that grows with each part you buy.
 // Looks only: coins and ratings live in season.js. Uses the three.js loader from lab3d.js, with the
-// pieces in arena-kit.js, arena-game.js, arena-stadium.js, arena-upgrades.js and arena-training.js.
+// pieces in arena-kit.js, arena-game.js, arena-stadium.js, arena-upgrades.js, arena-premium.js,
+// arena-training.js and arena-rooms.js.
 
 const Arena = (() => {
   const still = window.matchMedia('(prefers-reduced-motion: reduce)');
   const VIEWS = [['broadcast', 'Broadcast'], ['courtside', 'Courtside'], ['training', 'Training'], ['tour', 'Tour']];
   let renderer, scene, camera, key, hemi, content, host, resizer, watcher, pick = null, drag = null;
   let parts = null, view = 'broadcast', azimuth = 0, tourStart = 0, frame = null, lastFrame = 0, onScreen = true, eye = null;
-  let want = null, details = {}, builtKey = '', grow = null, burst = null, tags = [];
+  let want = null, details = {}, builtKey = '', grow = null, burst = null, tags = [], frames = 1;
   let clock = 22;   // game time in seconds; starts mid-play so the first picture has action in it
 
   // For each part: its short name, where its ＋ tag floats, and the close-up camera.
   const SPOTS = {
-    ribbon:    { short: 'Ribbons',    at: [9, 1.2, -10.4],   eye: [10, 8, 7],      look: [0, 2.8, -15] },
-    tunnel:    { short: 'Tunnel',     at: [-17.6, 3.4, -11], eye: [-9.5, 5, -1.5], look: [-17.4, 2.1, -11] },
-    jumbotron: { short: 'Jumbotron',  at: [0, 10, -2],       eye: [11, 9, 17],     look: [0, 11, 0] },
-    deck:      { short: 'Upper deck', at: [11, 7.5, -19],    eye: [-15, 10, 3],    look: [-5, 6.5, -21] },
-    suites:    { short: 'Suites',     at: [-9, 4.6, -18],    eye: [3, 6.8, -8],    look: [-2, 4.7, -18] },
-    lights:    { short: 'Light show', at: [-13, 11, -6],     eye: [-22, 14, 25],   look: [0, 6, -3] },
-    weights:   { short: 'Weights',    at: [4.4, 2.4, -6.5],  eye: [-2.6, 7.4, -4],  look: [4.6, 0.8, -7.2] },
-    machine:   { short: 'Machine',    at: [2.4, 3.4, -2.6],  eye: [7.8, 5.2, 5.2], look: [2.2, 1.6, -2.4] },
-    ice:       { short: 'Ice baths',  at: [11, 1.6, 0],      eye: [6, 7, 9],       look: [11.2, 0.6, 0.2] },
-    film:      { short: 'Film room',  at: [11.2, 2.8, -7.5], eye: [7.6, 5.4, 0.8], look: [11.2, 1.7, -8] },
-    court2:    { short: 'Court 2',    at: [15.5, 1.8, 0.6],  eye: [11.5, 9, 15],   look: [20.5, 1, -0.5] },
-    lab:       { short: 'Sports lab', at: [5, 1.6, 7],       eye: [1, 7, 17],      look: [7, 0.8, 6.6] },
+    ribbon:    { short: 'Ribbons',    at: [9, 1.2, -10.4],    eye: [10, 8, 7],       look: [0, 2.8, -15] },
+    tunnel:    { short: 'Tunnel',     at: [-17.6, 3.4, -11],  eye: [-9.5, 5, -1.5],  look: [-17.4, 2.1, -11] },
+    jumbotron: { short: 'Jumbotron',  at: [0, 10, -2],        eye: [11, 9, 17],      look: [0, 11, 0] },
+    deck:      { short: 'Upper deck', at: [11, 7.5, -19],     eye: [-15, 10, 3],     look: [-5, 6.5, -21] },
+    suites:    { short: 'Suites',     at: [-9, 4.6, -18],     eye: [3, 6.8, -8],     look: [-2, 4.7, -18] },
+    lights:    { short: 'Light show', at: [-13, 11, -6],      eye: [-22, 14, 25],    look: [0, 6, -3] },
+    floor:     { short: 'Floor',      at: [6, 0.4, 3.5],      eye: [0, 17, 15],      look: [0, 0, 0.5] },
+    courtside: { short: 'Courtside',  at: [-7, 1.5, 9],       eye: [-1, 4.6, 0.5],   look: [-5.5, 0.9, 9] },
+    concourse: { short: 'Food court', at: [20, 3, -15],       eye: [13, 9.5, -2],    look: [20.3, 1.4, -15.5] },
+    store:     { short: 'Team store', at: [-20, 6.5, -17],    eye: [-13, 9, -5],     look: [-20.2, 4.6, -18] },
+    broadcast: { short: 'Broadcast',  at: [11, 2.4, 8.9],     eye: [3, 7.5, 17],     look: [8.5, 2.2, 5] },
+    plaza:     { short: 'Plaza',      at: [0, 1, 12],         eye: [10, 9, -45.5],   look: [-0.5, 4.8, -73], burst: [0, 4, -68] },
+    locker:    { short: 'Lockers',    at: [-18.3, 2.6, -10.5], eye: [-14.8, 8.4, 0.2], look: [-18.4, 0.8, -10.8] },
+    physio:    { short: 'Physio',     at: [-11, 2.2, -10.5],   eye: [-8, 8.4, 0.2],    look: [-11, 0.8, -10.8] },
+    nutrition: { short: 'Kitchen',    at: [-3.7, 2.2, -10.5],  eye: [-1, 8.4, 0.2],    look: [-3.7, 0.9, -11] },
+    weights:   { short: 'Weights',    at: [3.7, 2.4, -10.5],   eye: [6.6, 8.4, 0.2],   look: [3.7, 0.8, -10.8] },
+    film:      { short: 'Film room',  at: [11, 2.8, -10.5],    eye: [9.6, 8, 0.2],     look: [11, 1.4, -11] },
+    analytics: { short: 'Analytics',  at: [18.3, 2.4, -10.5],  eye: [15.4, 8.4, 0.2],  look: [18.3, 1.1, -11] },
+    court2:    { short: 'Court 2',    at: [-16.4, 1.8, 3],     eye: [-11, 9.5, 16.5],  look: [-16.4, 0.8, 2] },
+    machine:   { short: 'Shooting',   at: [4.3, 3.2, 0],       eye: [9.5, 9, 13],      look: [4.2, 0.9, 1.2] },
+    ice:       { short: 'Ice baths',  at: [11.5, 1.6, -0.8],   eye: [8, 7.5, 7.5],     look: [11.5, 0.4, -0.7] },
+    hydro:     { short: 'Hydro pool', at: [11.5, 2, 6.6],      eye: [8, 6.8, 16],      look: [11.5, 0.7, 6.6] },
+    lab:       { short: 'Sports lab', at: [18.5, 2, 3],        eye: [10.5, 11, 16],    look: [18.5, 0.6, 2.4] },
+    track:     { short: 'Sprint track', at: [-7, 1.2, 12],     eye: [4, 8, 25],        look: [-4, 0.6, 12] },
   };
   const inRoom = id => PARTS.training.some(p => p.id === id);
   const small = () => Math.min(window.innerWidth, window.innerHeight) < 600;
@@ -52,6 +65,7 @@ const Arena = (() => {
     renderer.toneMappingExposure = 1.05;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate = false;   // shadows are redrawn every other frame, see draw()
     scene = new THREE.Scene();
     scene.background = new THREE.Color('#0a0d16');
     scene.fog = new THREE.Fog('#0a0d16', 55, 110);
@@ -82,7 +96,7 @@ const Arena = (() => {
       if (!drag.moved) return;
       if (view !== 'broadcast' && view !== 'training' && view !== 'part') setView('broadcast');
       azimuth = drag.from - dx * 0.006;
-      if (view === 'training') azimuth = Math.max(-0.5, Math.min(1.1, azimuth));
+      if (view === 'training') azimuth = Math.max(-0.7, Math.min(0.7, azimuth));
       if (view === 'part') azimuth = Math.max(-0.8, Math.min(0.8, azimuth));
       redraw();
     });
@@ -127,6 +141,7 @@ const Arena = (() => {
     const next = `${[...shown].sort()} ${want.coach}`;
     if (next === builtKey) return false;
     builtKey = next;
+    frames = 1;               // the next frame redraws the shadows
     clear();
     content = new THREE.Group();
     const registry = {};
@@ -134,7 +149,14 @@ const Arena = (() => {
     trainer.userData.zone = 'coach';
     arena.add(court, trainer);
     content.add(arena, room);
-    ArenaGame.floor(court);
+    let boards = court;
+    if (shown.has('floor')) {
+      boards = new THREE.Group();
+      boards.userData.zone = 'part:floor';
+      court.add(boards);
+      (registry.floor ||= []).push(boards);
+    }
+    ArenaGame.floor(court, shown.has('floor'), boards);
     const hoops = [ArenaGame.hoop(court, -1), ArenaGame.hoop(court, 1)];
     const game = ArenaGame.create(arena, details.five || [], details.rival);
     const stadium = ArenaStadium.build(court, shown, details, registry);
@@ -150,7 +172,7 @@ const Arena = (() => {
   function shots(ballX) {
     const big = parts.shown.has('deck') || parts.shown.has('jumbotron') || parts.shown.has('lights');
     const wide = big ? { eye: [0, 22.5, 35], look: [0, 3.2, -3] } : { eye: [0, 18, 29.5], look: [0, 0.8, -2.4] };
-    const mine = PARTS.stadium.filter(p => want.owned[p.id]).map(p => SPOTS[p.id]);
+    const mine = PARTS.stadium.filter(p => want.owned[p.id] && p.id !== 'plaza').map(p => SPOTS[p.id]);   // the plaza is outside
     return {
       wide,
       courtside: { eye: [ballX * 0.55, 3.6, 13.4], look: [ballX * 0.85, 1.5, -1] },
@@ -177,7 +199,7 @@ const Arena = (() => {
     if (view === 'courtside') return all.courtside;
     if (view === 'part') return orbit(SPOTS[want.selected], azimuth);
     if (view === 'training') {
-      const long = parts.shown.has('court2'), radius = long ? 33.5 : 27.5, up = 0.62, look = long ? [6, 0.6, -1.2] : [0, 0.6, -1.2];
+      const radius = 46, up = 0.74, look = [0, 0, -0.2];
       return { eye: [look[0] + Math.sin(azimuth) * radius * Math.cos(up), 1 + radius * Math.sin(up), look[2] + Math.cos(azimuth) * radius * Math.cos(up)], look };
     }
     if (view === 'tour') {
@@ -212,7 +234,8 @@ const Arena = (() => {
   function makeTags(el) {
     const layer = document.createElement('div');
     layer.className = 'arena-tags';
-    tags = Object.values(PARTS).flat().filter(p => !want.owned[p.id]).map(p => {
+    // Only parts you can build now get a tag; locked ones are still in the list below.
+    tags = Object.values(PARTS).flat().filter(p => !want.owned[p.id] && (!p.needs || want.owned[p.needs])).map(p => {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = `arena-tag${want.coins >= p.price ? ' can' : ''}`;
@@ -255,7 +278,7 @@ const Arena = (() => {
 
   // ── A new part rises into place ──────────────────────────────────
   function startGrow(id) {
-    const count = 160, spot = SPOTS[id].at;
+    const count = 160, spot = SPOTS[id].burst || SPOTS[id].at;
     const flakes = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.2, 0.2), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, toneMapped: false }), count);
     for (let i = 0; i < count; i++) flakes.setColorAt(i, ArenaKit.color(['#facc15', '#fb923c', '#ffffff', '#38bdf8'][i % 4]));
     flakes.frustumCulled = false;
@@ -275,7 +298,7 @@ const Arena = (() => {
     const drops = grow.id === 'jumbotron' || grow.id === 'lights';
     (parts.registry[grow.id] || []).forEach(g => {
       g.visible = t > 0;
-      if (drops) g.position.y = (1 - k) ** 3 * 16; else g.scale.y = Math.max(0.01, back);
+      if (drops) g.position.y = (1 - k) ** 3 * 16; else if (grow.id !== 'floor') g.scale.y = Math.max(0.01, back);
     });
     const dummy = new THREE.Object3D(), { flakes, spot, count } = burst, age = Math.max(0, t - 0.5);
     flakes.visible = t > 0.5;
@@ -296,6 +319,7 @@ const Arena = (() => {
     stepGrow();
     const game = parts.game.update(clock);
     if (!parts.arena.visible) { parts.training.update(clock); return; }
+    (parts.registry.plaza || []).forEach(g => { g.visible = camera.position.z < -30; });   // only when the camera is out there
     parts.stadium.update(clock, game);
     parts.coach(clock);
     const shotClock = ArenaGame.board(clock).shot;
@@ -323,6 +347,7 @@ const Arena = (() => {
     if (!aim(dt)) return;
     step();
     placeTags();
+    renderer.shadowMap.needsUpdate = !moving || ++frames % 2 === 0;
     renderer.render(scene, camera);
     if (moving) redraw();
   }
@@ -334,13 +359,14 @@ const Arena = (() => {
     const wasRoom = parts.room.visible;
     view = next;
     const room = view === 'training' || (view === 'part' && inRoom(want.selected));
-    azimuth = view === 'training' ? 0.25 : 0;
+    azimuth = view === 'training' ? 0.12 : 0;
     if (view === 'tour') tourStart = performance.now();
     if (room !== wasRoom) eye = null;
     parts.arena.visible = !room;
     parts.room.visible = room;
+    frames = 1;
     key.position.set(room ? 9 : 7, 24, 11);
-    key.shadow.camera.right = room ? 28 : 19;
+    Object.assign(key.shadow.camera, room ? { left: -28, right: 28, top: 22, bottom: -22 } : { left: -19, right: 19, top: 14, bottom: -14 });
     key.shadow.camera.updateProjectionMatrix();
     host.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === (view === 'part' ? (room ? 'training' : '') : view)));
     redraw();
@@ -378,6 +404,7 @@ const Arena = (() => {
     want.selected = id;
     if (!parts || !host) return;   // still loading: mount() reads `want` when it gets there
     endGrow();
+    if (id === 'plaza' || before === 'plaza') eye = null;   // too far to fly: cut there
     const room = parts.room.visible;
     if (build()) { parts.arena.visible = !room; parts.room.visible = room; }
     if (id) setView('part');

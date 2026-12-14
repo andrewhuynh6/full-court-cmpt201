@@ -1,5 +1,5 @@
 // FULL COURT — everything around the court: seats and crowd, scorer's table, benches, coach,
-// scoreboard and lamps. The parts you buy are in arena-upgrades.js; `owned` says which ones to build.
+// scoreboard and lamps. The parts you buy are in arena-upgrades.js and arena-premium.js; `owned` says which.
 
 const ArenaStadium = (() => {
   // Rows of lower seats per side, and of the upper deck once you build it.
@@ -352,6 +352,7 @@ const ArenaStadium = (() => {
     const parts = ArenaUpgrades.build({ group, owned, details, sections, tag, rival: details.rival });
     ticks.push(...parts.ticks);
     screens.push(...parts.screens);
+    ticks.push(...ArenaPremium.build({ group, owned, details, tag }));
     let painted = '';
     return {
       sections,

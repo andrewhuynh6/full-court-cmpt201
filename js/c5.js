@@ -3,42 +3,45 @@
 // ═══ Slides 10.1: Networking stack and the socket interface ═══
 defLesson('t5', {
   id: 'sockets', deck: '10.1 Networking: Sockets', title: 'The Network Stack & Sockets',
-  analogy: `Sending a package. The application writes the letter, the transport layer decides how to track it, the IP layer writes the destination address, the link layer carries it down the local street, and the physical layer is the actual truck. A socket is your post office counter: you talk to it, and the layers below do the rest.`,
-  goals: ['Name the five network layers and what each does', 'Compare TCP (SOCK_STREAM) and UDP (SOCK_DGRAM) and their call sequences', 'Tell the server and client calls apart, and passive from active sockets'],
-  recap: ['Layers bottom-up: Physical, Link (MAC), IP, Transport, Application. Each provides a service to the layer above.', 'MAC addresses look like 05:35:5a:30:f9:05; IP addresses like 192.168.7.53; port numbers (80, 443) identify the application.', 'Five key calls: <code>socket</code>, <code>bind</code>, <code>listen</code>, <code>accept</code>, <code>connect</code>.', 'TCP (<code>SOCK_STREAM</code>) is connection-oriented and in-order; UDP (<code>SOCK_DGRAM</code>) is connectionless.', 'TCP server: socket, bind, listen, accept, read/write, close. TCP client: socket, connect, write/read, close.', 'UDP server: socket, bind, recvfrom, sendto. UDP client: socket, sendto, recvfrom.'],
+  analogy: `Think of sending a package.<br>Each layer has one job:<br><strong>Application</strong> writes the letter.<br><strong>Transport</strong> tracks it.<br><strong>IP</strong> writes the address.<br><strong>Link</strong> carries it down your street.<br><strong>Physical</strong> is the truck.<br>A <strong>socket</strong> is the post office counter: you hand things to it, and the layers below do the rest.`,
+  goals: ['Name the five network layers and their jobs', 'Compare TCP and UDP, and their calls', 'Tell server calls from client calls'],
+  recap: ['Layers, bottom-up: Physical, Link (MAC), IP, Transport, Application.', 'MAC: <code>05:35:5a:30:f9:05</code>. IP: <code>192.168.7.53</code>. Port: <code>80</code>, <code>443</code>.', 'Five key calls: <code>socket</code>, <code>bind</code>, <code>listen</code>, <code>accept</code>, <code>connect</code>.', 'TCP (<code>SOCK_STREAM</code>): connection-oriented, in order. UDP (<code>SOCK_DGRAM</code>): connectionless.', 'TCP server: socket, bind, listen, accept, read/write, close.', 'TCP client: socket, connect, write/read, close.', 'UDP server: socket, bind, recvfrom, sendto, close.', 'UDP client: socket, sendto, recvfrom, close.'],
   steps: [
     step('The networking stack',
-      `<p>Software does something complicated like networking with <strong>layers</strong>. Each layer provides a service to the layer above it. From top to bottom: <strong>Application</strong>, <strong>Transport</strong>, <strong>IP</strong>, <strong>Link (MAC)</strong>, <strong>Physical</strong>.</p><p>Programs can communicate across a network (wifi, wired) or on the same computer.</p>`,
-      'Knowing the layers tells you which problem each protocol solves.',
-      'Mixing the order. Physical is at the bottom and Application at the top.',
+      `<p>How does software do something complicated like networking? <strong>Layers!</strong></p><ul><li>Each layer provides a service to the layer above it.</li><li>Top to bottom: <strong>Application</strong>, <strong>Transport</strong>, <strong>IP</strong>, <strong>Link (MAC)</strong>, <strong>Physical</strong>.</li></ul><p>Programs can talk:</p><ul><li>across a network (wifi, wired)</li><li>or on the same computer</li></ul>`,
+      'Each layer solves its own problem.',
+      'Mixing up the order. Physical is at the bottom. Application is at the top.',
       mc('Which layer is directly below the Application layer?', ['Transport', 'IP', 'Link', 'Physical'], 'The stack is Application, Transport, IP, Link (MAC), Physical from top to bottom.')),
     step('What each layer does',
-      `<ul><li><strong>Physical</strong>: generates and receives signals (voltage and signalling).</li><li><strong>Link (MAC)</strong>: delivery inside a small <strong>local</strong> network (LAN), using <strong>MAC addresses</strong> such as <code>05:35:5a:30:f9:05</code>.</li><li><strong>IP</strong>: addressing and routing across networks (wired and wireless together), using <strong>IP addresses</strong> such as <code>192.168.7.53</code>.</li><li><strong>Transport</strong>: handles lost, out-of-order and duplicated packets. TCP gives an in-order reliable byte stream; UDP gives no protection. A <strong>port number</strong> (80, 443) identifies which application gets the data.</li><li><strong>Application</strong>: well-known protocols such as HTTP and FTP.</li></ul>`,
-      'You must be able to tell an IP address, a MAC address and a port apart.',
-      'Calling a port number an address of a computer. A port picks the application on a computer.',
+      `<p><strong>Physical</strong></p><ul><li>Sends and receives signals (voltage).</li></ul><p><strong>Link (MAC)</strong> (Medium Access Control)</p><ul><li>Works inside one small <strong>local</strong> network (LAN = Local Area Network).</li><li>Uses <strong>MAC addresses</strong>: <code>05:35:5a:30:f9:05</code></li></ul><p><strong>IP</strong> (Internet Protocol)</p><ul><li>Addressing and routing <strong>between</strong> networks (e.g. wired and wireless).</li><li>IPv4: <code>192.168.7.53</code></li><li>IPv6: <code style="overflow-wrap:anywhere">2001:0db8:0000:0000:0000:ff00:0042:8329</code></li></ul><p><strong>Transport</strong></p><ul><li>Packets can be <strong>lost</strong> (a truck crashes).</li><li>They can arrive <strong>out of order</strong> (different routes).</li><li>They can be <strong>duplicated</strong> (sent again by mistake).</li><li><strong>TCP</strong> protects against all three: an in-order, reliable byte stream.</li><li><strong>UDP</strong> gives no protection: raw datagrams (packets).</li><li>A <strong>port number</strong> (<code>80</code>, <code>443</code>) picks the application.</li></ul><p><strong>Application</strong></p><ul><li>What the app is doing. Common protocols: HTTP, FTP.</li></ul>`,
+      'You must tell an IP address, a MAC address and a port apart.',
+      'A port is not a computer\'s address. It picks the application on a computer.',
       mc('Which of these is a MAC address?', ['19:02:16:08:07:01', '153.10.23.103', '8001', '0xF5325E850005235F'], 'A MAC address is written as six hex pairs. 153.10.23.103 is an IP address and 8001 is a port.')),
     step('socket() and the five syscalls',
-      `<p>An application uses a <strong>socket</strong> to communicate with another process (local or remote). Five key syscalls: <code>socket()</code>, <code>bind()</code>, <code>listen()</code>, <code>accept()</code>, <code>connect()</code>. You can then use <code>send()</code>, <code>recv()</code>, <code>sendto()</code>, <code>recvfrom()</code>, or the ordinary <code>read()</code> and <code>write()</code>.</p>` + codeBlock(`int socket(int domain, int type, int protocol);`) + `<ul><li><code>domain</code>: <code>AF_UNIX</code> (local), <code>AF_INET</code> (IPv4), <code>AF_INET6</code> (IPv6).</li><li><code>type</code>: <code>SOCK_STREAM</code> (TCP, connection-oriented) or <code>SOCK_DGRAM</code> (UDP, connectionless).</li><li><code>protocol</code>: always 0 for us.</li></ul>`,
-      'The socket call fixes both the address family and the style of communication.',
-      'Passing a protocol number. For this course it is always 0.',
+      `<p>A <strong>socket</strong> lets an application talk to another process (local or remote).</p><p><strong>Five key calls:</strong> <code>socket()</code>, <code>bind()</code>, <code>listen()</code>, <code>accept()</code>, <code>connect()</code></p>` + codeBlock(`int socket(int domain, int type, int protocol);`) + `<ul><li>Returns a <strong>file descriptor</strong>.</li><li>Send and receive with <code>send()</code>, <code>recv()</code>, <code>sendto()</code>, <code>recvfrom()</code>.</li><li>Or with plain <code>read()</code> and <code>write()</code>.</li></ul><p><strong>domain</strong>: which protocol (a protocol is a set of rules both sides follow)</p><ul><li><code>AF_UNIX</code>: this computer only</li><li><code>AF_INET</code>: IPv4</li><li><code>AF_INET6</code>: IPv6</li></ul><p><strong>type</strong></p><ul><li><code>SOCK_STREAM</code> (TCP): reliable, in order, two-way byte stream, with a connection</li><li><code>SOCK_DGRAM</code> (UDP): datagrams (packets with a max length), no connection, not reliable</li></ul><p><strong>protocol</strong></p><ul><li>Always <code>0</code> for us.</li><li>Some domains offer more than one. Ours do not need it.</li></ul>`,
+      'This one call picks the address type and how you talk.',
+      'Passing a protocol number. In this course it is always 0.',
       mc('Which type argument selects TCP?', ['SOCK_STREAM', 'SOCK_DGRAM', 'AF_INET', 'AF_UNIX'], 'SOCK_STREAM is TCP and SOCK_DGRAM is UDP. AF_* values are domains.')),
     step('The TCP call sequence',
-      `<p>A <strong>passive socket</strong> (server) waits for connections; an <strong>active socket</strong> (client) starts one.</p><p><strong>Server</strong>: <code>socket()</code>, <code>bind()</code>, <code>listen()</code>, <code>accept()</code>, then <code>read()</code>/<code>write()</code>, then <code>close()</code>.<br><strong>Client</strong>: <code>socket()</code>, <code>connect()</code>, <code>write()</code>/<code>read()</code>, <code>close()</code>.</p><ul><li><code>bind()</code> assigns an address, using a generic <code>struct sockaddr</code> (each protocol has its own struct).</li><li><code>listen()</code> makes the socket passive. By default a socket is active.</li><li><code>accept()</code> returns a <strong>new socket</strong> for the new connection. The original is only used to accept more.</li><li><code>connect()</code> establishes the connection ("connection-oriented").</li></ul>`,
-      'This sequence is asked on every exam.',
-      'Calling read() on the listening socket. Read from the socket accept returned.',
+      `<p>Two kinds of socket:</p><ul><li><strong>Passive</strong> (server): waits for a connection</li><li><strong>Active</strong> (client): starts the connection</li></ul><p><strong>Server:</strong> <code>socket()</code> → <code>bind()</code> → <code>listen()</code> → <code>accept()</code> → <code>read()</code>/<code>write()</code> → <code>close()</code></p><p><strong>Client:</strong> <code>socket()</code> → <code>connect()</code> → <code>write()</code>/<code>read()</code> → <code>close()</code></p><ul><li><code>bind()</code>: gives the socket an address.</li><li><code>listen()</code>: makes the socket passive. Every socket starts active.</li><li><code>accept()</code>: waits (<strong>blocks</strong>) for a client, then returns a <strong>new</strong> socket for it. The first socket only accepts.</li><li><code>connect()</code>: connects to the server. This is what "connection-oriented" means.</li></ul><p><code>bind()</code> takes a generic address struct, plus its size:</p>` + codeBlock(`struct sockaddr {
+    sa_family_t sa_family;
+    char        sa_data[14];   // size varies
+};`) + `<p>Each protocol has its own version of this struct.</p>`,
+      'Know this sequence by heart.',
+      'Calling read() on the listening socket. Read from the socket accept() returned.',
       mc('Which is the most likely call sequence for a TCP server?', ['socket, bind, listen, accept, read, write, close', 'socket, bind, listen, read, accept, write, close', 'socket, bind, write, listen, accept, read, close', 'socket, connect, accept, listen, read, write, close'], 'A server creates the socket, binds an address, listens, accepts a connection and then communicates.'), 'tcpflow'),
     step('The UDP call sequence',
-      `<p>UDP is <strong>connectionless</strong>, like an SMS message received one-off: each time you receive a message you are told who sent it. UDP has <strong>no active or passive sockets</strong>, so there is no <code>listen</code>, <code>accept</code> or <code>connect</code>.</p><ul><li><strong>Server</strong>: <code>socket()</code>, <code>bind()</code>, <code>recvfrom()</code>, <code>sendto()</code>, <code>close()</code>.</li><li><strong>Client</strong>: <code>socket()</code>, <code>sendto()</code>, <code>recvfrom()</code>, <code>close()</code>.</li></ul><p><code>sendto()</code> must name the receiver's address every time, and <code>recvfrom()</code> tells you who sent the message.</p>`,
-      'UDP is simpler, with no connection setup, but it gives no delivery guarantee.',
-      'Calling listen or accept on a UDP socket. They only apply to TCP.',
+      `<p>UDP is <strong>connectionless</strong>.</p><ul><li>No connection first.</li><li>Like an SMS: each message stands alone.</li><li>Each time, you are told who sent it.</li><li>No passive or active sockets: no <code>listen()</code>, <code>accept()</code> or <code>connect()</code>.</li></ul><p><strong>Server:</strong> <code>socket()</code> → <code>bind()</code> → <code>recvfrom()</code> → <code>sendto()</code> → <code>close()</code></p><p><strong>Client:</strong> <code>socket()</code> → <code>sendto()</code> → <code>recvfrom()</code> → <code>close()</code></p><ul><li><code>sendto()</code>: you give the receiver's address every time.</li><li><code>recvfrom()</code>: waits (blocks) for a message, and tells you who sent it.</li></ul>`,
+      'UDP is simpler, but nothing promises the message arrives.',
+      'Calling listen() or accept() on a UDP socket. Those are only for TCP.',
       mc('Which calls does a UDP client use?', ['socket, sendto, recvfrom, close', 'socket, listen, accept, close', 'socket, connect, accept, close', 'socket, bind, listen, close'], 'A UDP client creates a socket and then sends and receives datagrams.')),
     step('Local sockets with AF_UNIX',
-      `<p>Sockets can also be local. <code>AF_UNIX</code> addresses use <code>struct sockaddr_un</code> with a path name:</p>` + codeBlock(`struct sockaddr_un {
+      `<p><code>AF_UNIX</code> sockets work on <strong>one computer</strong>. The address is a file path (see <code>man unix</code>).</p>` + codeBlock(`struct sockaddr_un {
     sa_family_t sun_family;   /* AF_UNIX */
     char sun_path[108];       /* pathname */
-};`) + `<p>Fill it with <code>memset</code> to 0, set the family, and <code>strncpy</code> the path. <code>bind()</code> fails if that path already exists, so delete it with <code>remove()</code> first. Then use the same call sequence as for TCP or UDP.</p>`,
-      'It is the easiest way to practice the call sequence on one machine.',
-      'Forgetting to remove the old socket file, so bind fails.',
+};`) + `<ul><li><code>memset</code> the struct to 0.</li><li>Set the family, then <code>strncpy</code> the path.</li><li><code>bind()</code> fails if the path already exists. <code>remove()</code> it first.</li><li>Then use the same calls as TCP or UDP.</li></ul>`,
+      'The easiest way to practise the calls on one machine.',
+      'Forgetting to remove the old socket file, so bind() fails.',
       mc('Why might <code>bind()</code> fail on an AF_UNIX socket?', ['The path name already exists as a file', 'The port number is already in use', 'The domain was set to AF_INET instead', 'listen() was not called before bind()'], 'The socket file stays after the program ends, so remove it before binding again.')),
   ],
   practice: [
@@ -63,62 +66,63 @@ defLesson('t5', {
 // ═══ Slides 10.2: AF_INET and byte order ═══
 defLesson('t5', {
   id: 'afinet', deck: '10.2 Networking: AF_INET', title: 'AF_INET, Byte Order & Hosts',
-  analogy: `Addresses are like street addresses written in different languages. If one computer writes the number "12345" with the big end first and another with the small end first, they will read each other's numbers wrong. Network byte order is the agreed language.`,
-  goals: ['Fill in a struct sockaddr_in for a server and a client', 'Convert addresses with inet_pton and inet_ntop', 'Explain big vs little endian and use htons, htonl, ntohs, ntohl'],
-  recap: ['<code>AF_INET</code> uses 4-byte IPv4 addresses and <code>struct sockaddr_in</code> (family, port, address).', '<code>inet_pton</code> converts "192.168.0.1" to binary; <code>inet_ntop</code> converts back.', '<code>INADDR_LOOPBACK</code> is 127.0.0.1 (stays on this machine); <code>INADDR_ANY</code> accepts on any network card.', 'Network byte order is big-endian (most significant byte first).', '<code>htons</code>/<code>htonl</code>: host to network; <code>ntohs</code>/<code>ntohl</code>: network to host. Only for multi-byte values.', '<code>recv()</code> and <code>send()</code> are socket-specific read and write with flags.'],
+  analogy: `Two computers can write the same number in opposite byte order.<br>Then they read each other wrong.<br><strong>Network byte order</strong> is the order everyone agrees to use.`,
+  goals: ['Fill in a struct sockaddr_in', 'Convert addresses with inet_pton and inet_ntop', 'Use htons, htonl, ntohs and ntohl'],
+  recap: ['<code>AF_INET</code>: 4-byte IPv4 address, in <code>struct sockaddr_in</code> (family, port, address).', '<code>inet_pton</code>: text to binary. <code>inet_ntop</code>: binary to text.', '<code>INADDR_LOOPBACK</code>: this machine only. <code>INADDR_ANY</code>: any network card.', 'Network byte order is big-endian (biggest byte first).', '<code>htons</code>/<code>htonl</code>: host to network. <code>ntohs</code>/<code>ntohl</code>: network to host.', 'Only multi-byte values need converting.', '<code>recv()</code>/<code>send()</code>: like read/write, plus flags.'],
   steps: [
     step('IPv4 addresses and sockaddr_in',
-      `<p><code>AF_INET</code> uses <strong>4 bytes</strong> for IPv4 addresses (like <code>192.168.7.2</code>). <code>AF_INET6</code> uses <strong>16 bytes</strong>. We focus on AF_INET.</p>` + codeBlock(`struct sockaddr_in {
+      `<ul><li><code>AF_INET</code> (IPv4): <strong>4 bytes</strong>, e.g. <code>192.168.7.2</code></li><li><code>AF_INET6</code> (IPv6): <strong>16 bytes</strong>, e.g. <code style="overflow-wrap:anywhere">2F10:C203:A135:DC3F:35:6F2:1:F603</code></li><li>We focus on <code>AF_INET</code>. More info: <code>man 7 ip</code>, <code>man 7 ipv6</code>.</li></ul><p><code>AF_INET</code> uses <code>struct sockaddr_in</code> ("in" means Internet):</p>` + codeBlock(`struct sockaddr_in {
     sa_family_t    sin_family;   // AF_INET
     in_port_t      sin_port;     // port number
     struct in_addr sin_addr;     // IPv4 address
     unsigned char  __pad[X];
 };
 struct in_addr { in_addr_t s_addr; };`),
-      'This is the struct you fill in for bind() and connect().',
-      'Using sockaddr_un or sockaddr for AF_INET without casting. Use sockaddr_in and cast when calling.',
+      'You fill in this struct for bind() and connect().',
+      'Using the wrong struct. Use sockaddr_in, then cast it when you call.',
       mc('How many bytes does an AF_INET (IPv4) address use?', ['4', '16', '2', '6'], 'IPv4 addresses are 4 bytes. IPv6 (AF_INET6) addresses are 16 bytes.')),
     step('Addresses: inet_pton and inet_ntop',
-      `<p>Humans write <code>"192.168.7.1"</code>, but the struct needs a <strong>binary</strong> address. <code>inet_pton()</code> converts the presentation string to binary, and <code>inet_ntop()</code> converts binary back to a string. Both handle IPv4 and IPv6. The maximum string length is <code>INET_ADDRSTRLEN</code> (IPv4) or <code>INET6_ADDRSTRLEN</code> (IPv6), defined in <code>&lt;netinet/in.h&gt;</code>.</p>` + codeBlock(`inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);`),
-      'You will use inet_pton in every client.',
-      'Storing the dotted string directly in s_addr.',
+      `<ul><li>Humans write <code>"192.168.7.1"</code>.</li><li>The computer stores it as a <strong>4-byte</strong> binary value.</li></ul><p><strong>Convert:</strong></p><ul><li><code>inet_pton()</code>: <strong>p</strong>resentation <strong>to</strong> <strong>n</strong>etwork (text → binary)</li><li><code>inet_ntop()</code>: <strong>n</strong>etwork <strong>to</strong> <strong>p</strong>resentation (binary → text)</li></ul><p>Both work for IPv4 and IPv6.</p><p>Longest text length (in <code>&lt;netinet/in.h&gt;</code>): <code>INET_ADDRSTRLEN</code>, <code>INET6_ADDRSTRLEN</code>.</p>` + codeBlock(`inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);`),
+      'Every client uses inet_pton.',
+      'Putting the dotted text straight into s_addr.',
       mc('Which function converts the string "192.168.0.1" to binary?', ['inet_pton()', 'inet_ntop()', 'htons()', 'getaddrinfo()'], 'pton means presentation to network. ntop goes the other way.')),
     step('Special addresses: loopback and wildcard',
-      `<p>The <strong>loopback</strong> address <code>127.0.0.1</code> (<code>INADDR_LOOPBACK</code>) is for local communication, similar to UNIX domain sockets: nothing goes out onto the network.</p><p>The <strong>wildcard</strong> address <code>INADDR_ANY</code> means "any". A machine can have several network cards (for example wireless and Ethernet), each with its own IP address. A server that binds to <code>INADDR_ANY</code> accepts connections arriving on any of them.</p>`,
+      `<p><strong>Loopback</strong>: <code>127.0.0.1</code> (<code>INADDR_LOOPBACK</code>)</p><ul><li>For talking on this machine only, like UNIX domain sockets.</li><li>Nothing goes out to the network.</li></ul><p><strong>Wildcard</strong>: <code>INADDR_ANY</code></p><ul><li>A machine can have several network cards (wifi, Ethernet).</li><li>Each card has its own IP address.</li><li><code>bind()</code> to <code>INADDR_ANY</code> to listen on <strong>all</strong> of them.</li></ul>`,
       'A server normally binds to INADDR_ANY.',
-      'Binding a server to 127.0.0.1 and wondering why other machines cannot connect.',
+      'Binding a server to 127.0.0.1. Other machines cannot reach it.',
       mc('A server binds to <code>INADDR_ANY</code>. What does that mean?', ['It accepts connections on any of its IPs', 'It accepts only connections from this host', 'It binds to port zero by default', 'It switches the socket over to UDP'], 'The wildcard address matches every network interface on the machine.')),
     step('Ports',
-      `<p><code>bind()</code> needs an IP address <strong>and a port</strong>. Some ports are well known: <strong>SSH 22</strong>, <strong>HTTP 80</strong>. Clients know to look at those ports. If you do not <code>bind()</code> to a specific port, TCP or UDP picks an unused "random" port.</p>`,
-      'A server must bind a known port so clients can find it.',
-      'Letting a server pick a random port. Clients would not know where to connect.',
+      `<ul><li><code>bind()</code> needs an IP address <strong>and a port</strong>.</li><li>A port number picks one socket on the machine.</li></ul><p><strong>Well-known ports</strong> (clients know where to look):</p><ul><li>SSH: <code>22</code></li><li>HTTP: <code>80</code></li></ul><p><strong>Ephemeral port</strong></p><ul><li>If you do not <code>bind()</code> to a port, TCP or UDP picks an unused "random" one.</li></ul>`,
+      'A server needs a known port so clients can find it.',
+      'Letting a server use a random port. Clients would not know where to connect.',
       mc('Which port is the well-known port for HTTP?', ['80', '22', '8000', '443'], 'HTTP is on port 80 and SSH on port 22.')),
     step('Byte order and network byte order',
-      `<p>Different architectures store multi-byte numbers in different orders. For <code>12345 = 0x3039</code>:</p><ul><li><strong>Little endian</strong>: stores the small part first (<code>39 30</code>).</li><li><strong>Big endian</strong>: stores the big part (most significant byte) first at the lower address (<code>30 39</code>: <code>0x30</code> then <code>0x39</code>).</li></ul><p><strong>Network byte order</strong> is <strong>big-endian</strong>. Multi-byte values such as the port number and IP address are sent most significant byte first. Single-byte data (chars) is sent one at a time.</p>`,
-      'This is how different machines agree on a data format.',
-      'Applying byte-order conversion to single chars. Only multi-byte values need it.',
+      `<p>Computers store multi-byte numbers in different orders. Example: <code>12345 = 0x3039</code></p><ul><li><strong>Little endian</strong>: little part first, the least significant byte (<code>39 30</code>)</li><li><strong>Big endian</strong>: big part first, the most significant byte (<code>30 39</code>: <code>0x30</code>, then <code>0x39</code>)</li></ul><p><strong>Network byte order = big endian</strong></p><ul><li>Port numbers and IP addresses are sent biggest byte first.</li><li>Single bytes (chars) are just sent one at a time.</li></ul>`,
+      'This is how different machines agree.',
+      'Converting single chars. Only multi-byte values need it.',
       mc('Which byte order does the network use?', ['Big-endian', 'Little-endian', 'Whatever the sender uses', 'Random'], 'Network byte order is big-endian: the most significant byte first.'), 'byteorder'),
     step('htons, htonl, ntohs and ntohl',
-      `<p>From <code>&lt;arpa/inet.h&gt;</code>:</p>` + codeBlock(`uint32_t htonl(uint32_t hostlong);   // host to network, 32-bit
-uint16_t htons(uint16_t hostshort);  // host to network, 16-bit
-uint32_t ntohl(uint32_t netlong);    // network to host, 32-bit
-uint16_t ntohs(uint16_t netshort);   // network to host, 16-bit`) + `<p>Use <code>htons()</code> for the port and <code>htonl()</code> for a 32-bit address, going in; use <code>ntohs()</code> and <code>ntohl()</code> to read them back.</p>`,
-      'These four functions are asked about all the time.',
-      'Forgetting htons on the port: port 8000 would be read as a different number.',
+      `<p>From <code>&lt;arpa/inet.h&gt;</code> (see <code>man byteorder</code>):</p>` + codeBlock(`uint32_t htonl(uint32_t hostlong);   // host to network, long (32-bit)
+uint16_t htons(uint16_t hostshort);  // host to network, short (16-bit)
+uint32_t ntohl(uint32_t netlong);    // network to host, long (32-bit)
+uint16_t ntohs(uint16_t netshort);   // network to host, short (16-bit)`) + `<ul><li>Going out: <code>htons()</code> for the port, <code>htonl()</code> for the address.</li><li>Reading back: <code>ntohs()</code>, <code>ntohl()</code>.</li></ul>`,
+      'These four come up all the time.',
+      'Forgetting htons() on the port. Port 8000 turns into a different number.',
       mc('Which call puts the port 8000 into the struct correctly?', ['addr.sin_port = htons(8000);', 'addr.sin_port = 8000;', 'addr.sin_port = ntohs(8000);', 'addr.sin_port = htonl(8000);'], 'The port is a 16-bit value going to the network, so use htons.')),
     step('Setting up an AF_INET TCP address',
-      `<p>A server fills the struct with <code>INADDR_ANY</code> and a port; a client converts the server's IP string:</p>` + codeBlock(`memset(&addr, 0, sizeof(struct sockaddr_in));
+      `<ul><li><strong>Server</strong>: uses <code>INADDR_ANY</code> and a port.</li><li><strong>Client</strong>: converts the server's IP text.</li></ul>` + codeBlock(`memset(&addr, 0, sizeof(struct sockaddr_in));
 addr.sin_family = AF_INET;
 addr.sin_port = htons(8000);
 addr.sin_addr.s_addr = htonl(INADDR_ANY);              // server
 
-inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);       // client`) + `<p>An AF_INET socket has no file in the current folder, so there is nothing to delete before <code>bind()</code>.</p>`,
-      'This is the setup block you copy into every network program.',
-      'Skipping the memset, so the padding holds garbage.',
+inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);       // client`) + `<ul><li>No socket file is made, so nothing to delete before <code>bind()</code>.</li><li>Course examples: <code>inet_tcp_server.c</code>, <code>inet_tcp_client.c</code>.</li></ul>`,
+      'You copy this setup into every network program.',
+      'Skipping memset, so the padding holds garbage.',
       mc('What is the purpose of <code>memset(&amp;addr, 0, sizeof addr)</code>?', ['Clear the struct, including its padding', 'Set the port to the default value', 'Bind the socket to an address', 'Create the socket in the kernel'], 'Zeroing the struct makes sure unused fields and padding are not garbage.')),
     step('Host names, recv() and send()',
-      `<p>You can use a <strong>host name</strong> (the computer name) instead of an IP address. <code>getaddrinfo()</code> converts a host name string to the set of all possible options (structs containing an IP and a port number). <code>getnameinfo()</code> does the reverse: IP to host name.</p><p><code>recv()</code> and <code>send()</code> are like <code>read()</code> and <code>write()</code> but socket-specific, with extra control flags such as <code>MSG_DONTWAIT</code> (non-blocking) and <code>MSG_PEEK</code> (read but do not remove the data).</p>`,
-      'Real programs rarely hard-code an IP address.',
+      `<p><strong>Host names</strong> (the computer's name) work instead of IP addresses.</p><ul><li><code>getaddrinfo()</code>: host name → all matching options (IP and port structs)</li><li><code>getnameinfo()</code>: the reverse, IP → host name</li></ul><p><strong><code>recv()</code> and <code>send()</code></strong></p>` + codeBlock(`ssize_t recv(int sockfd, void *buf, size_t len, int flags);
+ssize_t send(int sockfd, const void *buf, size_t len, int flags);`) + `<ul><li>Like <code>read()</code> and <code>write()</code>, but only for sockets.</li><li>Flags give more control:</li><li><code>MSG_DONTWAIT</code>: do not block</li><li><code>MSG_PEEK</code>: read, but leave the data there</li></ul>`,
+      'Real programs rarely type an IP address into the code.',
       'Using MSG_PEEK and expecting the data to be removed.',
       mc('What does the <code>MSG_PEEK</code> flag do for <code>recv()</code>?', ['Reads the data without removing it', 'Makes the call non-blocking', 'Sends urgent data', 'Closes the socket'], 'MSG_PEEK looks at the data but leaves it in the socket buffer.')),
   ],
@@ -144,32 +148,32 @@ inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);       // client`) + `<p>An AF_I
 // ═══ Slides 10.3: Handling multiple clients ═══
 defLesson('t5', {
   id: 'multiclient', deck: '10.3 Networking: Multiple Clients', title: 'Serving Many Clients: Threads, Polling & epoll',
-  analogy: `A restaurant with one waiter who must serve many tables. He can clone himself per table (threads), run around checking every table constantly (polling), or have the tables ring a bell so he only goes to the ones that need him (epoll).`,
-  goals: ['Explain why a TCP server needs to handle many sockets', 'Compare thread-per-client, non-blocking polling and kernel notification', 'Describe the three epoll calls'],
-  recap: ['<code>accept()</code> returns a new socket for each TCP client, so a server must handle many sockets.', 'Idea 1, a thread per connection: clean, but many threads use lots of memory and kernel overhead.', 'Idea 2, non-blocking sockets in a loop: no extra threads, but it wastes CPU busy-waiting.', 'Idea 3, <code>select</code>/<code>poll</code>/<code>epoll</code>: the kernel notifies the program of ready sockets; no threads, no polling, but more complex code.', 'epoll: <code>epoll_create</code>, <code>epoll_ctl</code> (add or remove descriptors), <code>epoll_wait</code>.'],
+  analogy: `One waiter, many tables. Three choices:<br><strong>Threads</strong>: clone the waiter for each table.<br><strong>Polling</strong>: he keeps running around checking every table.<br><strong>epoll</strong>: each table rings a bell, and he goes only there.`,
+  goals: ['Say why a server must handle many sockets', 'Compare the three ways to do it', 'Name the three epoll calls'],
+  recap: ['<code>accept()</code> returns a new socket for each client, so a server has many sockets.', 'Idea 1, a thread per client: clean, but costs memory and kernel time.', 'Idea 2, non-blocking loop: no threads, but wastes CPU (busy-wait).', 'Idea 3, <code>select</code>/<code>poll</code>/<code>epoll</code>: the kernel tells you which sockets are ready. More complex code.', 'epoll: <code>epoll_create</code>, <code>epoll_ctl</code>, <code>epoll_wait</code>.'],
   steps: [
     step('The problem: many clients',
-      `<p>On a TCP server we open a socket and call <code>accept()</code>, which returns a <strong>new socket</strong> for each connection. The simple loop of <code>accept()</code> then <code>read()</code> handles <strong>one socket at a time</strong>: while the server waits on client A, client B must wait.</p><p>How can the server work with <strong>multiple client sockets</strong>?</p>`,
-      'Every real server (web, chat, game) faces this problem.',
-      'Writing an accept-then-read loop and expecting it to serve two clients at once.',
+      `<p>Remember the TCP server:</p><ul><li>Open the first socket and call <code>accept()</code>.</li><li><code>accept()</code> returns a <strong>new socket</strong> for each client.</li></ul><p><strong>The problem:</strong></p><ul><li>A simple <code>accept()</code> then <code>read()</code> loop serves <strong>one</strong> client at a time.</li><li>While it waits on client A, client B waits too.</li></ul><p>How do we handle <strong>many client sockets</strong>?</p>`,
+      'Every real server (web, chat, game) has this problem.',
+      'Expecting an accept-then-read loop to serve two clients at once.',
       mc('What is wrong with a server that does accept, then read in a loop?', ['It handles one client socket at a time', 'It cannot accept connections at all', 'It leaks a socket on every client', 'It only works when using UDP'], 'While it blocks reading one client, every other client has to wait.')),
     step('Idea 1: one thread per connection',
-      `<p>Create a new <strong>thread for each new connection</strong>. That thread handles the new client's socket.</p><ul><li><strong>Pro</strong>: handles multiple clients cleanly.</li><li><strong>Con</strong>: many threads can use too much system resources (such as <strong>RAM</strong>) and add too much kernel overhead.</li></ul>`,
-      'Easy to write, but it does not scale to very many clients.',
-      'Using a thread per client for thousands of idle connections.',
+      `<p>Make a <strong>new thread</strong> (or child process) for each connection. It handles that client's socket.</p><ul><li><strong>Pro</strong>: handles many clients cleanly.</li><li><strong>Con</strong>: creating threads or processes costs more.</li><li>Too many use too much <strong>RAM</strong> and kernel time.</li></ul>`,
+      'Easy to write, but not for very many clients.',
+      'A thread per client for thousands of quiet connections.',
       mc('What is the main weakness of a thread per client?', ['Too many threads use too many resources', 'It handles only a single client at once', 'It wastes CPU time by polling', 'It needs epoll to work at all'], 'Each thread costs memory and kernel overhead, which does not scale.'), 'clients'),
     step('Idea 2: non-blocking sockets',
-      `<p>A <strong>non-blocking</strong> <code>accept()</code> either accepts a new connection immediately, or returns immediately if no connection is waiting. Use non-blocking <code>read()</code> and <code>write()</code> too.</p><p>The server loops forever: non-blocking <code>accept</code> to add any new socket to an array, then a non-blocking read (or write) on each socket in the array as needed.</p><ul><li><strong>Pro</strong>: avoids creating processes or threads.</li><li><strong>Con</strong>: <strong>wastes CPU time</strong> (busy-waiting, always checking).</li></ul>`,
-      'It fixes the thread cost but burns CPU doing nothing useful.',
-      'Looping over sockets with no sleep. The CPU runs at 100 percent.',
+      `<p><strong>Non-blocking</strong> <code>accept()</code>:</p><ul><li>accepts a connection right away,</li><li>or returns right away if there is none.</li></ul><p>Use non-blocking <code>read()</code> and <code>write()</code> too.</p><p><strong>The server loops forever:</strong></p><ol><li>Non-blocking <code>accept</code>: add any new socket to an array.</li><li>Non-blocking read or write on each socket in the array.</li></ol><ul><li><strong>Pro</strong>: no new threads or processes.</li><li><strong>Con</strong>: <strong>wastes CPU</strong> (busy-wait: always checking).</li></ul>`,
+      'It saves threads but burns CPU doing nothing.',
+      'Looping over sockets with no pause. The CPU runs at 100%.',
       mc('What is the main drawback of looping over non-blocking sockets?', ['It wastes CPU time busy-waiting', 'It needs one thread per client', 'It handles one client at a time', 'It cannot read'], 'The loop keeps checking sockets even when nothing is ready.')),
     step('Idea 3: the kernel notifies you',
-      `<p>Use non-blocking sockets and let the <strong>kernel notify</strong> the program on socket events. Use syscalls to monitor many file descriptors: <code>select()</code>, <code>poll()</code> and <code>epoll()</code>. This is <strong>I/O multiplexing</strong>:</p><ol><li>Add file descriptors to the monitored list.</li><li>Say which events you want (read, write).</li><li>Call the blocking function (<code>select()</code> or <code>epoll_wait()</code>) to wait.</li><li>When it returns, check which descriptors can do I/O, and do it.</li></ol><p><strong>Pro</strong>: no thread overhead, no polling. <strong>Con</strong>: more complex code.</p>`,
-      'This is how high-performance servers handle huge numbers of connections.',
-      'Calling read on every descriptor after epoll_wait returns. Only the ready ones.',
+      `<p>Let the <strong>kernel tell you</strong> when something happens on a socket.</p><ul><li>This is <strong>I/O multiplexing</strong>: one call watches many file descriptors.</li><li>Calls: <code>select()</code>, <code>poll()</code>, <code>epoll()</code>.</li><li>Use non-blocking sockets.</li></ul><p><strong>How it works:</strong></p><ol><li>Add file descriptors to the watch list.</li><li>Say which events you want (read, write).</li><li>Call the blocking wait (<code>select()</code> or <code>epoll_wait()</code>).</li><li>It returns when one is ready (or has an error).</li><li>Do the I/O on the ready ones.</li></ol><ul><li><strong>Pro</strong>: no thread cost, no polling.</li><li><strong>Con</strong>: more complex code, because you manage the watch list.</li></ul>`,
+      'Big servers handle huge numbers of connections this way.',
+      'Reading every descriptor after epoll_wait() returns. Read only the ready ones.',
       mc('What is the main drawback of I/O multiplexing?', ['More complex code', 'Wasted CPU time', 'One thread per client', 'It handles one socket at a time'], 'It avoids threads and polling, but the code is harder to write.'), 'epoll'),
     step('epoll in three calls',
-      `<ul><li><code>epoll_create()</code> returns an <strong>epoll instance</strong>: think of it as a set of monitored descriptors.</li><li><code>epoll_ctl()</code> lets you add, modify or remove descriptors. Start by monitoring the listening socket for <code>accept()</code>; each new descriptor from <code>accept()</code> is added to the set.</li><li><code>epoll_wait()</code> waits for a descriptor to be available for I/O.</li></ul>` + codeBlock(`int ep = epoll_create1(0);
+      `<ul><li><code>epoll_create()</code>: makes an <strong>epoll instance</strong>, a monitor that holds the watch list.</li><li><code>epoll_ctl()</code>: <strong>add, modify or remove</strong> a descriptor.</li><li><code>epoll_wait()</code>: <strong>waits</strong> until a descriptor is ready.</li></ul><ul><li>First, watch the listening socket (for <code>accept()</code>).</li><li>Add each new descriptor from <code>accept()</code> to the list.</li><li>Course example: <code>tcp_server_epoll.c</code>.</li></ul>` + codeBlock(`int ep = epoll_create1(0);
 struct epoll_event ev = { .events = EPOLLIN, .data.fd = lfd };
 epoll_ctl(ep, EPOLL_CTL_ADD, lfd, &ev);        // watch the listening socket
 for (;;) {
@@ -179,13 +183,13 @@ for (;;) {
         else { /* read from evs[i].data.fd */ }
     }
 }`),
-      'This three-call pattern is the whole epoll recipe.',
+      'These three calls are the whole recipe.',
       'Calling read() on the listening socket instead of accept().',
       mc('In the epoll loop, the ready descriptor is the listening socket. What should the code do?', ['accept() and add the new socket with epoll_ctl', 'read() from the listening socket', 'close() the listening socket', 'call epoll_create again'], 'A ready listening socket means a connection is waiting, so accept it and add the new socket to the set.')),
     step('Matching each idea to its problem',
-      `<table class="mini"><tr><th>Design</th><th>Problem</th></tr><tr><td>Accept then read, in a simple loop</td><td>Handles only one socket at a time</td></tr><tr><td>Non-blocking I/O in a loop</td><td>Wastes CPU time</td></tr><tr><td>epoll to watch sockets</td><td>More complex code</td></tr><tr><td>Thread per client</td><td>Too much RAM and kernel overhead</td></tr></table>`,
-      'Exam questions ask you to match each design to its weakness.',
-      'Mixing up which approach wastes CPU and which uses too much memory.',
+      `<table class="mini"><tr><th>Design</th><th>Problem</th></tr><tr><td>Accept then read, in a simple loop</td><td>Handles only one socket at a time</td></tr><tr><td>Non-blocking I/O in a loop</td><td>Wastes CPU time</td></tr><tr><td>epoll to watch sockets</td><td>More complex code</td></tr><tr><td>Thread per client</td><td>Too much RAM and kernel overhead</td></tr></table><p><strong>Thread per client</strong> (blocking I/O)</p><ul><li>Idle CPU: about 0% (threads sleep on <code>read</code>).</li><li>Memory: high, about 1–8 MB of stack per thread, plus context switches.</li><li>Struggles at around 10,000 clients (the "C10K" problem).</li><li>Good when clients are few, or each request needs heavy CPU work.</li></ul><p><strong>Non-blocking loop</strong> (<code>O_NONBLOCK</code>)</p><ul><li>Idle CPU: 100%. It burns a whole core and power.</li><li>Memory: tiny (one stack and a fixed array).</li></ul><p><strong>I/O multiplexing</strong></p><ul><li>Idle CPU: about 0% (sleeps until an event).</li><li>Memory: low.</li><li>Harder code (state machines). One slow CPU job blocks every client.</li><li>Used by Nginx, Redis and Node.js, often with worker threads for heavy jobs.</li></ul>`,
+      'Exams ask you to match each design to its weakness.',
+      'Mixing up which one wastes CPU and which one uses too much memory.',
       mc('Which design is likely to use too much RAM or kernel overhead?', ['A thread per client', 'epoll to watch sockets', 'Non-blocking I/O in a loop', 'A single accept loop'], 'Many threads each use a stack and cost the kernel scheduling work.')),
   ],
   practice: [

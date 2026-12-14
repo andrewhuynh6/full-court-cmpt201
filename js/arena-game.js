@@ -6,7 +6,8 @@ const ArenaGame = (() => {
 
   // ── Floor ────────────────────────────────────────────────────────
   // 28 x 15 court with a run-off, painted at 64 points per metre.
-  const floorTexture = () => ArenaKit.once('floor', () => ArenaKit.texture(2048, 1216, (ctx, W, H) => {
+  // `pro` is the signature floor you can buy: parquet squares, deep red lanes and gold trim.
+  const floorTexture = pro => ArenaKit.once(pro ? 'floor pro' : 'floor', () => ArenaKit.texture(2048, 1216, (ctx, W, H) => {
     const S = 64, X = x => (x + 16) * S, Z = z => (z + 9.5) * S;
     let seed = 7;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -25,13 +26,23 @@ const ArenaGame = (() => {
         x += len;
       }
     }
-    ctx.fillStyle = 'rgba(15, 23, 62, .9)';           // run-off around the court
+    if (pro) for (let col = 0, px = 0; px < W; col++, px += 96) for (let row = 0, py = 0; py < H; row++, py += 96) {
+      const across = (col + row) % 2, base = rnd();
+      for (let i = 0; i < 8; i++) {
+        const tone = base * 0.6 + rnd() * 0.4;
+        ctx.fillStyle = `rgb(${178 + tone * 62}, ${116 + tone * 58}, ${60 + tone * 40})`;
+        if (across) ctx.fillRect(px, py + i * 12, 96, 12); else ctx.fillRect(px + i * 12, py, 12, 96);
+        ctx.fillStyle = 'rgba(70, 38, 15, .28)';
+        if (across) ctx.fillRect(px, py + i * 12, 96, 1); else ctx.fillRect(px + i * 12, py, 1, 96);
+      }
+    }
+    ctx.fillStyle = pro ? 'rgba(8, 8, 12, .95)' : 'rgba(15, 23, 62, .9)';           // run-off around the court
     ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.rect(X(-14), Z(-7.5), 28 * S, 15 * S); ctx.fill('evenodd');
 
     const line = (w = 4) => { ctx.strokeStyle = '#fbf7ee'; ctx.lineWidth = w; };
     const circle = (x, z, r, a = 0, b = Math.PI * 2, ccw) => { ctx.beginPath(); ctx.arc(X(x), Z(z), r * S, a, b, ccw); };
     [-1, 1].forEach(s => {
-      ctx.fillStyle = 'rgba(178, 58, 22, .86)';       // painted lane
+      ctx.fillStyle = pro ? 'rgba(146, 16, 24, .93)' : 'rgba(178, 58, 22, .86)';       // painted lane
       const left = s < 0 ? X(-14) : X(14 - 5.8);
       ctx.fillRect(left, Z(-2.45), 5.8 * S, 4.9 * S);
       line(); ctx.strokeRect(left, Z(-2.45), 5.8 * S, 4.9 * S);
@@ -46,8 +57,14 @@ const ArenaGame = (() => {
     line(5);
     ctx.strokeRect(X(-14), Z(-7.5), 28 * S, 15 * S);
     ctx.beginPath(); ctx.moveTo(X(0), Z(-7.5)); ctx.lineTo(X(0), Z(7.5)); ctx.stroke();
-    ctx.fillStyle = 'rgba(15, 23, 62, .88)'; circle(0, 0, 1.85); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = '#fb923c'; ctx.lineWidth = 7;                       // logo: a ball
+    ctx.fillStyle = pro ? 'rgba(8, 8, 12, .95)' : 'rgba(15, 23, 62, .88)'; circle(0, 0, pro ? 2.6 : 1.85); ctx.fill(); ctx.stroke();
+    if (pro) {                                                            // gold rings and corner stars
+      ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 12; circle(0, 0, 2.45); ctx.stroke(); circle(0, 0, 1.95); ctx.lineWidth = 4; ctx.stroke();
+      ctx.fillStyle = '#fbbf24'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = "bold 74px 'Bebas Neue', Impact, sans-serif";
+      [[-11, -5.6], [11, -5.6], [-11, 5.6], [11, 5.6], [-3.6, 0], [3.6, 0]].forEach(([x, z]) => ctx.fillText('★', X(x), Z(z)));
+      ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 10; ctx.strokeRect(X(-14) - 14, Z(-7.5) - 14, 28 * S + 28, 15 * S + 28);
+    }
+    ctx.strokeStyle = pro ? '#fbbf24' : '#fb923c'; ctx.lineWidth = 7;     // logo: a ball
     circle(0, -0.35, 0.85); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(X(-0.85), Z(-0.35)); ctx.lineTo(X(0.85), Z(-0.35)); ctx.moveTo(X(0), Z(-1.2)); ctx.lineTo(X(0), Z(0.5)); ctx.stroke();
     circle(-1.25, -0.35, 0.95, -0.75, 0.75); ctx.stroke();
@@ -59,11 +76,12 @@ const ArenaGame = (() => {
     [-1, 1].forEach(s => { ctx.save(); ctx.translate(X(s * 15), Z(0)); ctx.rotate(-s * Math.PI / 2); ctx.fillText('HOME COURT', 0, 0); ctx.restore(); });
   }));
 
-  function floor(group) {
+  // `playing` holds the boards themselves, so a bought floor can be tapped.
+  function floor(group, pro, playing = group) {
     const { mesh, G, once, std, lit } = ArenaKit;
     // Slightly see-through so the mirrored players under it read as reflections on a polished floor.
-    const wood = once('wood', () => new THREE.MeshStandardMaterial({ map: floorTexture(), roughness: 0.24, metalness: 0, transparent: true, opacity: 0.84 }));
-    const court = mesh(group, new THREE.PlaneGeometry(32, 19), wood);
+    const wood = once(pro ? 'wood pro' : 'wood', () => new THREE.MeshStandardMaterial({ map: floorTexture(pro), roughness: pro ? 0.16 : 0.24, metalness: 0, transparent: true, opacity: 0.84 }));
+    const court = mesh(playing, new THREE.PlaneGeometry(32, 19), wood);
     court.rotation.x = -Math.PI / 2;
     court.receiveShadow = true;
     court.renderOrder = 1;
