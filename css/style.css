@@ -874,6 +874,11 @@ table.mini th { font-size: 12px; letter-spacing: 1px; text-transform: uppercase;
   .lesson-page .learn-content p, .lesson-page .learn-content ul, .lesson-page .learn-content ol { font-size: 19px; line-height: 1.75; }
   .lesson-page .learn-content .lead { font-size: 22px; }
   .lesson-page .code-block { font-size: 16.5px; padding: 22px 26px; }
+}
+@media (min-width: 1100px) and (max-width: 1500px) {   /* laptop and iPad sideways: keep code lines in view */
+  .lesson-page .step-card .code-block { font-size: 14px; padding: 16px; }
+}
+@media (min-width: 1100px) {
   .lesson-page .tip-box { font-size: 17.5px; }
   .lesson-page .step-check .mcq-q-text, .lesson-page .mcq-q-text { font-size: 20px; }
   .lesson-page .mcq-opt { font-size: 18px; padding: 16px 18px; }
