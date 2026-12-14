@@ -73,20 +73,20 @@ const Lecture = (() => {
       .filter(([, where]) => where >= 0).sort((a, b) => a[1] - b[1]).map(([name]) => name);
   }
   // One function: its signature, and on tap what the parameters mean.
-  function reference(name) {
+  function reference(name, open) {
     const [header, signature, args, returns] = FUNCS[name];
-    return `<details><summary><code>${esc(signature)}</code></summary>
+    return `<details data-fn="${name}"${open ? ' open' : ''}><summary><code>${esc(signature)}</code></summary>
       <p class="fn-inc">#include &lt;${header}&gt;</p>
       ${args.length ? `<dl>${args.map(([arg, meaning]) => `<dt><code>${esc(arg)}</code></dt><dd>${esc(meaning)}</dd>`).join('')}</dl>` : '<p>No parameters.</p>'}
       <p><strong>Returns:</strong> ${esc(returns)}</p></details>`;
   }
 
+  // With the functions open, their panel shares the space with the code so both stay on screen:
+  // beside it on wide screens, pinned above it on narrow ones (see .fn-panel in style.css).
   function activity(ex, i, s) {
     const files = ex.files || [{ code: ex.code || '' }];
     const names = used(files);
-    return `${names.length ? `<div class="lec-reveal"><button class="btn btn-secondary btn-sm" aria-expanded="${!!s.funcs}" onclick="Lecture.reveal('funcs')">${s.funcs ? 'Hide the functions' : `Functions you’ll need (${names.length})`}</button></div>
-      ${s.funcs ? `<div class="fn-list"><p class="fn-inc">Tap a function to see what each parameter means.</p>${names.map(reference).join('')}</div>` : ''}` : ''}
-      ${CodeRun.can(ex) ? CodeRun.html(ex) : ''}
+    const work = `${CodeRun.can(ex) ? CodeRun.html(ex) : ''}
       <div class="lec-reveal">
         <button class="btn btn-secondary btn-sm" onclick="Lecture.reveal('hint')">${s.hint ? 'Hide the hint' : 'Show a hint'}</button>
         <button class="btn btn-secondary btn-sm" onclick="Lecture.reveal('sol')">${s.sol ? 'Hide the solution' : 'Show a solution'}</button>
@@ -95,12 +95,21 @@ const Lecture = (() => {
       ${s.sol ? `${files.map(f => `${f.name ? `<div class="step-label">${f.name}</div>` : ''}${block(f.code)}`).join('')}
         ${ex.run ? `<div class="step-label">Run it</div>${block(ex.run)}` : ''}
         <div class="step-label">What you should see</div><p>${ex.see}</p>${picture(i)}` : ''}`;
+    if (!names.length) return work;
+    return `<div class="lec-reveal"><button class="btn btn-secondary btn-sm" aria-expanded="${!!s.funcs}" onclick="Lecture.reveal('funcs')">${s.funcs ? 'Hide the functions' : `Functions you’ll need (${names.length})`}</button></div>
+      ${!s.funcs ? work : `<div class="fn-split">
+        <aside class="fn-panel" aria-label="Functions you’ll need">
+          <div class="fn-head">Tap a function for its parameters<button class="fn-close" onclick="Lecture.reveal('funcs')" aria-label="Hide the functions">✕</button></div>
+          <div class="fn-list">${names.map(name => reference(name, s.open?.includes(name))).join('')}</div>
+        </aside>
+        <div class="fn-work">${work}</div>
+      </div>`}`;
   }
 
   function render(el, l) {
     host = el; lesson = l;
     const list = LECTURE[l.id], i = Math.min(at[l.id] || 0, list.length - 1), ex = list[i], s = seen(i);
-    el.innerHTML = `<div class="step-wrap lec">
+    el.innerHTML = `<div class="step-wrap lec${!ex.opts && s.funcs ? ' has-fn' : ''}">
       <div class="step-top"><span class="step-count">Exercise ${i + 1} of ${list.length}</span>
         <div class="progress-bar step-bar"><div class="progress-fill" style="width:${Math.round((i + 1) / list.length * 100)}%"></div></div></div>
       <div class="learn-content step-card">
@@ -117,6 +126,10 @@ const Lecture = (() => {
     </div>`;
     VIZ.mountAll(el);
     CodeRun.mount(el, ex);
+    // opening a hint or the solution redraws the page, so remember which functions were open
+    el.querySelectorAll('[data-fn]').forEach(d => d.ontoggle = () => {
+      s.open = [...el.querySelectorAll('[data-fn][open]')].map(o => o.dataset.fn);
+    });
   }
 
   const current = () => Math.min(at[lesson.id] || 0, LECTURE[lesson.id].length - 1);

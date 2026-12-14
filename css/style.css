@@ -324,7 +324,7 @@ code   { font-family: ui-monospace, 'SF Mono', Menlo, 'Courier New', monospace; 
   white-space: pre; margin: 14px 0 20px; line-height: 1.75;
   box-shadow: var(--shadow-sm);
 }
-.fn-list { display: grid; gap: 8px; margin: 4px 0 18px; }
+.fn-list { display: grid; align-content: start; gap: 6px; }
 .fn-list details { border: 1px solid var(--border); border-radius: var(--r-md); padding: 10px 14px; }
 .fn-list summary { cursor: pointer; font-size: 13.5px; line-height: 1.6; }
 .fn-list summary code { background: none; padding: 0; color: var(--text); overflow-wrap: anywhere; font-family: ui-monospace, 'SF Mono', Menlo, 'Courier New', monospace; }
@@ -333,6 +333,21 @@ code   { font-family: ui-monospace, 'SF Mono', Menlo, 'Courier New', monospace; 
 .fn-list dd { margin: 2px 0 0; line-height: 1.6; overflow-wrap: anywhere; }
 .fn-list details p { margin: 8px 0 0; line-height: 1.6; }
 .fn-list .fn-inc, .fn-list details .fn-inc { font-size: 13px !important; opacity: .75; margin: 0; overflow-wrap: anywhere; }
+/* The functions stay on screen while you type: pinned above the code here, beside it on wide screens */
+.fn-panel { position: sticky; top: 64px; z-index: 30; display: flex; flex-direction: column; max-height: min(30vh, 320px); margin: 4px 0 12px; background: var(--panel); border: 2px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow); }
+.fn-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-left: 12px; font-size: 13px; color: var(--dim); border-bottom: 1px solid var(--border); }
+.fn-close { min-width: 40px; min-height: 36px; border: 0; background: none; color: var(--dim); font-size: 16px; cursor: pointer; }
+.fn-panel .fn-list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px; }
+.fn-panel .fn-list p, .lesson-page .fn-panel .fn-list p { font-size: 13.5px; line-height: 1.6; }
+.fn-panel .fn-list dl { font-size: 13.5px; }
+@media (max-width: 700px) { .fn-panel { top: 56px; max-height: 26vh; } }
+@media (min-width: 1100px) {
+  .lesson-page .step-wrap.lec.has-fn { max-width: 1160px; }
+  .lesson-page .lec.has-fn .step-card { padding: 28px; }
+  .fn-split { display: grid; grid-template-columns: minmax(0, 1fr) clamp(260px, 22vw, 320px); gap: 18px; align-items: start; }
+  .fn-work { grid-column: 1; grid-row: 1; min-width: 0; }
+  .fn-panel { grid-column: 2; grid-row: 1; top: 80px; max-height: calc(100vh - 96px); margin: 14px 0 0; }
+}
 .tip-box {
   background: rgba(161,98,7,.09); border-left: 4px solid var(--gold);
   border-radius: 0 var(--r-md) var(--r-md) 0; padding: 14px 18px;
