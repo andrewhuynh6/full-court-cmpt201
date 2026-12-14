@@ -97,7 +97,7 @@ const VIZ = (() => {
       Lab.loadThree().then(() => {
         if (!el.isConnected && !host.isConnected) return;
         host.hidden = false;
-        view = VIZ3D.create(host, def.vb, { letter: def.letter });
+        view = VIZ3D.create(host, def.vb, { letter: def.letter, frames: frames.map(f => f.svg) });
         modeBtn.hidden = false;
         setMode(prefersFlat());
       }).catch(() => { host.hidden = true; });

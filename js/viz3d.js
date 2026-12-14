@@ -80,7 +80,7 @@ const VIZ3D = (() => {
       r.kind = kind;
       r.base = parent ? parent.front : 0;
       r.depth = dimmed ? 6 : parent ? (kind === 'plain' ? 7 : 16) : (kind === 'plain' ? 16 : 28);
-      r.depth = Math.min(r.depth, 8);                   // low plates, so they do not hide the text behind them
+      r.depth = Math.min(r.depth, parent ? 8 : 16);     // thick enough to look solid, low enough not to hide words
       r.front = r.base + r.depth;
       r.dim = dimmed;
       r.texts = [];
@@ -156,13 +156,107 @@ const VIZ3D = (() => {
       m.position.set(x, y, z); m.castShadow = true; to.add(m); return m;
     };
     const box = (w, h, d, color, x, y, z, glow, to) => add(new T.BoxGeometry(w, h, d), color, x, y, z, glow, to);
-    // Face-up icons: x runs right, y up the picture, z is height off the floor.
-    const flatGroup = () => { const f = new T.Group(); f.rotation.x = -Math.PI / 2; g.add(f); return f; };
+    // Icons stand up and face you: x runs right, y is height, z is thickness.
+    const flatGroup = () => { const f = new T.Group(); f.position.y = 22; f.scale.z = 1.8; g.add(f); return f; };
+    const cyl = (top, bottom, h, color, x, y, z, glow, to, open) => add(new T.CylinderGeometry(top, bottom, h, 28, 1, !!open), color, x, y, z, glow, to);
+    const ball = (r, color, x, y, z, glow, to) => add(new T.SphereGeometry(r, 24, 18), color, x, y, z, glow, to);
+    const ring = (r, tube, color, x, y, z, glow, to) => add(new T.TorusGeometry(r, tube, 10, 32), color, x, y, z, glow, to);
+    const page = (x, y, z) => {                           // a sheet of paper with lines of writing
+      const s = new T.Group(); s.position.set(x, y, z); s.rotation.x = -.18; g.add(s);
+      box(30, 40, 3, '#f8fafc', 0, 20, 0, .45, s);
+      [32, 25, 18, 11].forEach((ly, i) => box(i === 3 ? 12 : 21, 2.6, 1, '#64748b', i === 3 ? -4.5 : 0, ly, 2, .2, s));
+      return s;
+    };
     const disc = (to, r, color, x, y, z, from = 0, sweep = Math.PI * 2, glow = .35) => {
       const m = add(new T.CylinderGeometry(r, r, 5, 32, 1, false, from, sweep), color, x, y, z, glow, to);
       m.rotation.x = Math.PI / 2; return m;           // from = π/2 with sweep = π gives the top half
     };
-    if (type === 'server') {
+    if (/^thread[23]?$/.test(type)) {                     // a little worker
+      const c = { thread: '#2563eb', thread2: '#7c3aed', thread3: '#15803d' }[type];
+      cyl(7, 11, 20, c, 0, 10, 0, .3);
+      ball(9, '#e8a87c', 0, 29, 0, .3);
+      [-3.4, 3.4].forEach(x => ball(1.6, '#1f2937', x, 30, 8.4, .2));
+      [-12, 12].forEach(x => { cyl(2.6, 2.6, 15, c, x, 14, 0, .3).rotation.z = x < 0 ? -.5 : .5; });
+    } else if (type === 'cpu') {
+      box(38, 8, 38, '#1f2937', 0, 8, 0);
+      box(20, 3, 20, '#d4a017', 0, 13.5, 0, .5);
+      [-12, -4, 4, 12].forEach(a => { [-22, 22].forEach(b => { box(6, 2.5, 3, '#cbd5e1', b, 6, a, .35); box(3, 2.5, 6, '#cbd5e1', a, 6, b, .35); }); });
+    } else if (type === 'ram') {                          // three blocks of memory
+      ['#0f766e', '#14b8a6', '#5eead4'].forEach((c, i) => { box(44, 9, 26, c, 0, 5 + i * 11, 0, .3); box(8, 4, 1, '#f8fafc', -13, 5 + i * 11, 13.6, .5); });
+    } else if (type === 'sheet') {
+      page(0, 0, 0);
+    } else if (type === 'cert') {                         // a page with a red seal
+      const s = page(0, 0, 0);
+      cyl(7, 7, 3, '#b91c1c', 8, 9, 3, .4, s).rotation.x = Math.PI / 2;
+      [-3, 3].forEach(x => { box(4, 10, 1, '#b91c1c', 8 + x, 0, 2.4, .35, s).rotation.z = x * .07; });
+    } else if (type === 'folder') {
+      box(46, 30, 4, '#b45309', 0, 15, -6);
+      box(18, 7, 4, '#b45309', -13, 33, -6);
+      box(36, 24, 2, '#f8fafc', 0, 18, -1, .45);
+      box(46, 24, 4, '#f59e0b', 0, 12, 6, .35).rotation.x = .28;
+    } else if (type === 'pipe') {                         // an open tube on two stands
+      const c = cyl(13, 13, 48, '#64748b', 0, 18, 0, .3, g, true); c.rotation.z = Math.PI / 2; c.material.side = T.DoubleSide;
+      [-24, 24].forEach(x => { ring(13, 3, '#475569', x, 18, 0, .3).rotation.y = Math.PI / 2; });
+      [-14, 14].forEach(x => box(7, 8, 16, '#334155', x, 3, 0));
+    } else if (type === 'mailbox') {
+      box(6, 18, 6, '#7c2d12', 0, 9, 0);
+      box(34, 14, 22, '#2563eb', 0, 24, 0, .3);
+      const top = add(new T.CylinderGeometry(11, 11, 34, 24, 1, false, 0, Math.PI), '#3b82f6', 0, 31, 0, .3); top.rotation.z = Math.PI / 2;
+      box(2.5, 18, 2.5, '#b91c1c', 18, 36, 6, .4); box(10, 7, 2.5, '#b91c1c', 23, 42, 6, .4);
+    } else if (type === 'shield') {
+      const s = new T.Shape();
+      s.moveTo(-18, 36); s.lineTo(18, 36); s.quadraticCurveTo(18, 10, 0, 0); s.quadraticCurveTo(-18, 10, -18, 36);
+      add(new T.ExtrudeGeometry(s, { depth: 9, bevelEnabled: false }), '#15803d', 0, 2, -4, .3);
+      box(5, 12, 2, '#f8fafc', -5, 19, 6.5, .5).rotation.z = .75; box(5, 22, 2, '#f8fafc', 5, 23, 6.5, .5).rotation.z = -.65;
+    } else if (type === 'globe') {
+      ball(17, '#2563eb', 0, 24, 0, .3);
+      ring(17.6, 1.3, '#86efac', 0, 24, 0, .5); ring(17.6, 1.3, '#86efac', 0, 24, 0, .5).rotation.y = Math.PI / 2;
+      ring(17.6, 1.3, '#86efac', 0, 24, 0, .5).rotation.x = Math.PI / 2;
+      cyl(9, 12, 6, '#475569', 0, 3, 0);
+    } else if (type === 'router') {
+      box(46, 12, 28, '#475569', 0, 7, 0);
+      [-17, 17].forEach(x => { cyl(1.8, 1.8, 26, '#1f2937', x, 25, -10).rotation.z = x < 0 ? .25 : -.25; });
+      [-10, -2, 6].forEach(x => box(4, 3, 2, '#22c55e', x, 8, 14.5, 1));
+    } else if (type === 'parcel') {
+      box(30, 26, 28, '#d97706', 0, 13, 0, .3);
+      box(7, 26.8, 28.8, '#fde68a', 0, 13, 0, .4); box(30.8, 26.8, 7, '#fde68a', 0, 13, 0, .4);
+    } else if (type === 'salt') {
+      cyl(11, 13, 26, '#e5e7eb', 0, 13, 0, .35);
+      cyl(11, 11, 9, '#94a3b8', 0, 30, 0, .3);
+      [[-4, 0], [4, 0], [0, -4], [0, 4]].forEach(([x, z]) => ball(1.5, '#1f2937', x, 35, z));
+    } else if (type === 'gear') {
+      const w = new T.Group(); w.position.y = 24; g.add(w);
+      cyl(15, 15, 10, '#64748b', 0, 0, 0, .3, w).rotation.x = Math.PI / 2;
+      for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; box(8, 9, 10, '#64748b', Math.cos(a) * 17, Math.sin(a) * 17, 0, .3, w).rotation.z = a - Math.PI / 2; }
+      cyl(5, 5, 12, '#1f2937', 0, 0, 0, .2, w).rotation.x = Math.PI / 2;
+    } else if (type === 'book') {
+      box(32, 40, 5, '#7c3aed', 0, 20, -5, .3); box(32, 40, 5, '#7c3aed', 0, 20, 7, .3);
+      box(28, 36, 7, '#f8fafc', 2, 20, 1, .45); box(5, 40, 17, '#6d28d9', -15, 20, 1, .3);
+      box(16, 4, 1, '#fde68a', 1, 29, 10, .6);
+    } else if (type === 'grinder') {                      // a hash: anything goes in, a fixed size comes out
+      cyl(18, 7, 18, '#94a3b8', 0, 31, 0, .3);
+      box(26, 20, 24, '#334155', 0, 11, 0);
+      box(14, 5, 1, '#f59e0b', 0, 8, 12.6, .7);
+      ring(7, 1.8, '#b91c1c', 17, 14, 4, .35);
+    } else if (type === 'fork') {
+      box(5, 24, 4, '#cbd5e1', 0, 12, 0, .35);
+      box(18, 5, 4, '#cbd5e1', 0, 26, 0, .35);
+      [-7, 0, 7].forEach(x => box(3.6, 14, 4, '#cbd5e1', x, 35, 0, .35));
+    } else if (type === 'coins') {
+      [0, 1, 2, 3].forEach(i => cyl(15, 15, 6, i % 2 ? '#eab308' : '#d4a017', 0, 3 + i * 7.5, 0, .4));
+    } else if (type === 'clock') {
+      const w = new T.Group(); w.position.y = 23; g.add(w);
+      cyl(17, 17, 6, '#f8fafc', 0, 0, 0, .45, w).rotation.x = Math.PI / 2;
+      ring(17.5, 2.6, '#b45309', 0, 0, 2, .3, w);
+      box(2.6, 12, 1.5, '#1f2937', 0, 5.5, 4, .2, w); box(9, 2.6, 1.5, '#1f2937', 4, 0, 4, .2, w);
+    } else if (type === 'bin') {
+      cyl(15, 12, 30, '#64748b', 0, 15, 0, .3);
+      cyl(17, 17, 4, '#475569', 0, 32, 0);
+      box(10, 4, 4, '#475569', 0, 36, 0);
+    } else if (type === 'cake') {
+      cyl(18, 18, 14, '#f9a8d4', 0, 7, 0, .35); cyl(13, 13, 11, '#fbcfe8', 0, 19.5, 0, .4);
+      [-6, 0, 6].forEach(x => { box(2.4, 10, 2.4, '#3b82f6', x, 30, 0, .4); ball(2.4, '#f59e0b', x, 37, 0, 1); });
+    } else if (type === 'server') {
       box(46, 62, 30, '#33415c', 0, 31, 0);
       [12, 28, 44].forEach(y => { box(36, 10, 2, '#51607f', 0, y, 16); box(5, 4, 2, '#22c55e', 12, y, 17.5, 1); });
     } else if (type === 'laptop') {
@@ -235,7 +329,7 @@ const VIZ3D = (() => {
 
   function build(shape, pal, vb) {
     const T = THREE, obj = new T.Group(), mats = [];
-    let curve = null;
+    let curve = null, bob = null;
     const mat = (m, opacity = 1) => { m.transparent = true; m.userData.target = opacity; m.opacity = opacity; mats.push(m); return m; };
     const X = x => x - vb.cx, Y = y => vb.cy - y;     // SVG y points down, 3D y points up
     let pos = new T.Vector3();
@@ -262,7 +356,8 @@ const VIZ3D = (() => {
       pos.set(X(shape.x + shape.w / 2), Y(shape.y + shape.h / 2), shape.base);
     } else if (shape.tag === 'obj') {
       const m = model(T, shape.type, m2 => mat(m2));
-      m.rotation.x = Math.PI / 2; obj.add(m);                 // upright on the floor
+      m.rotation.x = Math.PI / 2; m.scale.multiplyScalar(shape.id.startsWith('k:') ? 1.3 : 1); obj.add(m);   // upright; scene models are bigger
+      if (/\ba\b/.test(shape.cls)) bob = m;                   // the one doing something bobs
       pos.set(X(shape.x), Y(shape.y), shape.z);
     } else if (shape.tag === 'text') {
       const c = shape.cls, mono = /\bm\b/.test(c), small = /\bs\b/.test(c), bold = /\bb\b/.test(c);
@@ -282,7 +377,7 @@ const VIZ3D = (() => {
       if (shape.tag === 'line') {
         const [a, b] = shape.pts;
         const p0 = new T.Vector3(X(a[0]), Y(a[1]), shape.z0), p2 = new T.Vector3(X(b[0]), Y(b[1]), shape.z1);
-        const lift = shape.head ? Math.min(3, p0.distanceTo(p2) * .1) : 0;
+        const lift = shape.head ? Math.min(14, p0.distanceTo(p2) * .16) : 0;
         const p1 = p0.clone().add(p2).multiplyScalar(.5); p1.z = Math.max(p0.z, p2.z) + lift * 2;
         curve = new T.QuadraticBezierCurve3(p0, p1, p2);
       } else {
@@ -310,7 +405,7 @@ const VIZ3D = (() => {
       pos.set(X(shape.x), Y(shape.y), shape.z);
     }
     obj.position.copy(pos);
-    return { obj, mats, pos, sig: shape.sig, tag: shape.tag, flow: shape.head ? curve : null };
+    return { obj, mats, pos, bob, sig: shape.sig, tag: shape.tag, flow: shape.head ? curve : null };
   }
 
   function free(item) {
@@ -329,12 +424,31 @@ const VIZ3D = (() => {
     return new T.CanvasTexture(c);
   }
 
+  // The smallest box holding everything in every frame, so the camera can come close without jumping.
+  function bounds(frames) {
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, tall = 18;
+    const add = (x, y) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); };
+    frames.forEach(f => parseFrame(f).forEach(s => {
+      if (s.tag === 'rect') { add(s.x, s.y); add(s.x + s.w, s.y + s.h); }
+      else if (s.tag === 'text') {
+        const half = s.text.length * (/\bs\b/.test(s.cls) ? 4.4 : 5.4), cx = s.anchor === 'start' ? s.x + half : s.anchor === 'end' ? s.x - half : s.x;
+        add(cx - half, s.y - 18); add(cx + half, s.y + 6);
+      }
+      else if (s.tag === 'obj') { add(s.x - 30, s.y - 30); add(s.x + 30, s.y + 14); tall = 52; }
+      else if (s.pts) s.pts.forEach(q => add(q[0], q[1]));
+      else { add(s.x - s.r, s.y - s.r); add(s.x + s.r, s.y + s.r); }
+    }));
+    const w = Math.max(x1 - x0 + 16, 340), h = y1 - y0 + 16, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    return { x: cx - w / 2, y: cy - h / 2, w, h, cx, cy, tall };
+  }
+
   function create(el, viewBox, opts = {}) {
     const letter = !!opts.letter;
     sweep();
     const T = THREE;
-    const [vx, vy, vw, vh] = viewBox.split(/\s+/).map(Number);
-    const vb = { x: vx, y: vy, w: vw, h: vh, cx: vx + vw / 2, cy: vy + vh / 2 };
+    const [vx, vy, bw, bh] = viewBox.split(/\s+/).map(Number);
+    const vb = opts.frames?.length ? bounds(opts.frames) : { x: vx, y: vy, w: bw, h: bh, cx: vx + bw / 2, cy: vy + bh / 2, tall: 18 };
+    const vw = vb.w, vh = vb.h;
 
     const renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -361,13 +475,14 @@ const VIZ3D = (() => {
     const floor = new T.Mesh(new T.PlaneGeometry(vw * 1.5, vh * 1.9), floorMat);
     floor.rotation.x = -Math.PI / 2; floor.position.set(0, -.5, -30); floor.receiveShadow = true; scene.add(floor);
 
-    const HOME = { yaw: 0, pitch: 1.12, zoom: 1.02 };   // facing you and nearly overhead, so words stay flat
+    const HOME = { yaw: 0, pitch: .92, zoom: 1.05 };    // tipped enough to show depth, not so much that words get squashed
     let yaw = HOME.yaw, pitch = HOME.pitch, zoom = 1;
     // The traveller (a dot, or a letter for messages) visits each arrow that is new in this step, in order.
     let flows = [];
     const dot = letter ? envelope(T) : new T.Mesh(new T.SphereGeometry(7.5, 20, 14), new T.MeshBasicMaterial({ color: '#f59e0b' }));
     dot.visible = false; root.add(dot);
-    const moving = () => flows.length > 0 && !reduced() && el.offsetParent !== null;
+    let bobs = [];
+    const moving = () => (flows.length > 0 || bobs.length > 0) && !reduced() && el.offsetParent !== null;
     let items = new Map(), pal = palette(), frame = '', tweens = [], raf = null, dead = false;
 
     const paintStage = () => {
@@ -384,7 +499,7 @@ const VIZ3D = (() => {
       const tanV = Math.tan(camera.fov * Math.PI / 360), tanH = tanV * camera.aspect;
       let dist = 100;
       [-1, 1].forEach(a => [-1, 1].forEach(b => [0, 1].forEach(top => {
-        const p = new T.Vector3(a * (vw / 2), top ? 14 : 0, b < 0 ? -(vh / 2) - 4 : vh / 2 - 4).sub(target);
+        const p = new T.Vector3(a * (vw / 2), top ? vb.tall : 0, b < 0 ? -(vh / 2) - 4 : vh / 2 - 4).sub(target);
         dist = Math.max(dist, p.dot(dir) + Math.abs(p.dot(right)) / tanH, p.dot(dir) + Math.abs(p.dot(up)) / tanV);
       })));
       camera.position.copy(target).addScaledVector(dir, dist / zoom);
@@ -403,7 +518,8 @@ const VIZ3D = (() => {
         if (p >= 1 && tw.done) tw.done();
         return p < 1;
       });
-      dot.visible = moving();
+      if (moving()) bobs.forEach(m => { m.position.z = Math.abs(Math.sin(now / 300)) * 7; });
+      dot.visible = moving() && flows.length > 0;
       if (dot.visible) {
         const t = (now / 1400) % (flows.length + .4), i = Math.floor(t);
         if (i < flows.length) { dot.position.copy(flows[i].getPointAt(t - i)); if (letter) dot.position.z += 8; } else dot.visible = false;
@@ -436,7 +552,11 @@ const VIZ3D = (() => {
           old.delete(id);
           const from = prev.obj.position.clone();
           root.remove(prev.obj); free(prev);
-          if (!instant) { item.obj.position.copy(from); animate(560, p => item.obj.position.lerpVectors(from, item.pos, p)); }
+          if (!instant) {
+            const hop = from.distanceTo(item.pos) > 6 ? 34 : 0;
+            item.obj.position.copy(from);
+            animate(560, p => { item.obj.position.lerpVectors(from, item.pos, p); item.obj.position.z += Math.sin(Math.PI * p) * hop; });
+          }
         } else if (!instant) {           // new shape: fade in and rise from the board
           fade(item, 0, 1)(0);
           const flat = item.tag === 'rect';
@@ -450,6 +570,7 @@ const VIZ3D = (() => {
       });
       items = next;
       flows = fresh;
+      bobs = [...next.values()].map(i => i.bob).filter(Boolean);
       dot.visible = false;
       render();
       kick();
@@ -492,7 +613,7 @@ const VIZ3D = (() => {
       const w = el.clientWidth;
       if (!w || dead) return;
       const full = !!el.closest('.viz-full');
-      const h = full ? el.clientHeight : Math.round(clamp(w * vh / vw * 1.2, 220, 540));
+      const h = full ? el.clientHeight : Math.round(clamp(w * vh / vw * 1.15, Math.min(270, w * .62), 580));
       if (!full) el.style.height = h + 'px'; else el.style.height = '';
       renderer.setSize(w, h || 220, false);
       kick();

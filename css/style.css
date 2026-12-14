@@ -571,6 +571,8 @@ button.code-line:hover:not(:disabled) { background: rgba(255,255,255,.08); }
 .viz-hint { display: none; font-size: 13px; color: var(--dim); margin: -4px 0 8px; }
 .viz-stage { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .viz-3d { width: 100%; min-height: 220px; overflow: hidden; }
+.viz-stage:has(> .viz-3d:not([hidden])) { margin: 0 -14px; overflow: hidden; }   /* 3D uses the card's full width */
+.viz-full .viz-stage:has(> .viz-3d:not([hidden])) { margin: 0; }
 .viz-3d[hidden], .viz-hint3d[hidden] { display: none; }
 .viz-3d canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: pan-y; }
 .viz-3d canvas:active { cursor: grabbing; }
@@ -578,7 +580,7 @@ button.code-line:hover:not(:disabled) { background: rgba(255,255,255,.08); }
 /* story diagrams: big sentence on top, exam names underneath */
 .viz-story .viz-cap { margin: 0 0 10px; font-size: 19px; font-weight: 700; line-height: 1.45; min-height: 2.9em; }
 /* in the flat view, objects are emoji and card kinds show as coloured outlines */
-.vz-t.vz-obj { font-size: 30px; }
+.viz svg .vz-t.vz-obj { font-size: 30px; }
 .vz-box.k-proc { stroke: #2563eb; stroke-width: 2.5; }
 .vz-box.k-client { stroke: #7c3aed; stroke-width: 2.5; }
 .vz-box.k-mem { stroke: #0f766e; stroke-width: 2.5; }
