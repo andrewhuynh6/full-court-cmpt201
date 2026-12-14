@@ -324,6 +324,15 @@ code   { font-family: ui-monospace, 'SF Mono', Menlo, 'Courier New', monospace; 
   white-space: pre; margin: 14px 0 20px; line-height: 1.75;
   box-shadow: var(--shadow-sm);
 }
+.fn-list { display: grid; gap: 8px; margin: 4px 0 18px; }
+.fn-list details { border: 1px solid var(--border); border-radius: var(--r-md); padding: 10px 14px; }
+.fn-list summary { cursor: pointer; font-size: 13.5px; line-height: 1.6; }
+.fn-list summary code { background: none; padding: 0; color: var(--text); overflow-wrap: anywhere; font-family: ui-monospace, 'SF Mono', Menlo, 'Courier New', monospace; }
+.fn-list details[open] summary { margin-bottom: 8px; font-weight: 700; }
+.fn-list dt { font-weight: 700; margin-top: 8px; }
+.fn-list dd { margin: 2px 0 0; line-height: 1.6; overflow-wrap: anywhere; }
+.fn-list details p { margin: 8px 0 0; line-height: 1.6; }
+.fn-list .fn-inc, .fn-list details .fn-inc { font-size: 13px !important; opacity: .75; margin: 0; overflow-wrap: anywhere; }
 .tip-box {
   background: rgba(161,98,7,.09); border-left: 4px solid var(--gold);
   border-radius: 0 var(--r-md) var(--r-md) 0; padding: 14px 18px;

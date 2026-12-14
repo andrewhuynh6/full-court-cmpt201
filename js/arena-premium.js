@@ -52,12 +52,33 @@ const ArenaPremium = (() => {
     return null;
   }
 
+  // ── The walkway behind the far stand, up at the top of the upper deck ──
+  function terrace(owned) {
+    const { lower, upper, top, gap, back } = ArenaStadium.shape('far', owned);
+    const rows = upper || 6, y = top + gap + (rows - 1) * 0.46 * 1.2 + 0.35, front = -11 - back - 1.2 - rows * 0.86;
+    return { y, front };
+  }
+  function walkway({ outer, tag, owned }) {
+    const { mesh, solid, bit, G, lit } = ArenaKit;
+    const { y, front } = terrace(owned), g = tag(outer.far, 'concourse'), mid = front - 2.8;
+    const bits = [bit(G.box(33, 0.4, 5.6), '#9ca3af', [0, y - 0.2, mid]), bit(G.box(33, 4.6, 0.3), '#1f2937', [0, y + 2.3, front - 5.6]),
+      bit(G.box(33.4, 0.35, 1.2), '#c2410c', [0, y + 4.7, front - 5.2]), bit(G.box(33, 0.07, 0.07), '#fbbf24', [0, y + 1.05, front - 0.1])];
+    for (let x = -16.5; x <= 16.5; x += 1.5) bits.push(bit(G.box(0.05, 1.05, 0.05), '#d1d5db', [x, y + 0.52, front - 0.1]));
+    for (let x = -16; x <= 16; x += 4) bits.push(bit(G.box(0.35, y, 0.35), '#374151', [x, y / 2, front - 4.8]));
+    for (let x = -15.6; x <= 15.6; x += 1.2) bits.push(bit(G.box(0.04, 0.02, 5.4), '#6b7280', [x, y + 0.01, mid]));
+    solid(g, bits, false, 0.8);
+    board(g, 'CONCOURSE', 'GATE 201', 7, 1.3, 0, y + 3.3, front - 5.42);
+    for (let x = -14; x <= 14; x += 4) mesh(g, G.box(1.6, 0.06, 0.2), lit('#fff7e0'), x, y + 4.45, front - 4.7);
+  }
+
   // ── Food concourse ───────────────────────────────────────────────
-  function concourse({ group, tag }) {
+  function concourse({ outer, tag, owned }) {
     const { mesh, solid, bit, G, lit, person, pose } = ArenaKit;
-    const g = tag(group, 'concourse');
-    const gear = [bit(G.box(7.2, 0.08, 8.6), '#9ca3af', [20.4, 0.04, -15.1])];
-    for (let x = 16.8; x <= 24; x += 1.2) gear.push(bit(G.box(0.04, 0.09, 8.6), '#6b7280', [x, 0.04, -15.1]));
+    const { y, front } = terrace(owned), g = new THREE.Group();
+    g.position.set(-10.4, y, front - 2.9 + 12);      // the stalls were drawn around (20.4, -15)
+    g.scale.z = 0.8;
+    tag(outer.far, 'concourse').add(g);
+    const gear = [];
     const STALLS = [['BURGERS', '#b91c1c', 18.2], ['POPCORN', '#c2410c', 20.55], ['DRINKS', '#1d4ed8', 22.9]];
     STALLS.forEach(([name, tone, x]) => {
       gear.push(bit(G.box(2.1, 1.1, 0.9), tone, [x, 0.55, -17.2]), bit(G.box(2.2, 0.1, 1.05), '#e7e5e4', [x, 1.14, -17.15]),
@@ -93,11 +114,10 @@ const ArenaPremium = (() => {
   }
 
   // ── Team store ───────────────────────────────────────────────────
-  function store({ group, tag, details }) {
+  function store({ outer, tag, details, owned }) {
     const { mesh, solid, bit, G, lit, person, pose } = ArenaKit;
-    const g = tag(group, 'store'), x = -20.2, z = -18, FLOOR = 3.1;
+    const way = terrace(owned), g = tag(outer.far, 'store'), x = -10.4, z = way.front - 3.2, FLOOR = way.y;
     const gear = [bit(G.box(6.8, 0.3, 4.6), '#1f2937', [x, FLOOR - 0.15, z]), bit(G.box(6.8, 0.06, 0.06), '#fbbf24', [x, FLOOR + 1.0, z + 2.28]),
-      ...[-3.2, 0, 3.2].flatMap(dx => [-2, 2].map(dz => bit(G.box(0.25, FLOOR, 0.25), '#374151', [x + dx, FLOOR / 2, z + dz]))),
       bit(G.box(6.8, 3.4, 0.18), '#111827', [x, FLOOR + 1.7, z - 2.25]), bit(G.box(0.18, 3.4, 4.4), '#111827', [x - 3.35, FLOOR + 1.7, z]),
       bit(G.box(7, 0.25, 1.1), '#c2410c', [x, FLOOR + 3.45, z - 1.8])];
     for (let i = 0; i <= 10; i++) gear.push(bit(G.box(0.05, 1.0, 0.05), '#d1d5db', [x - 3.35 + i * 0.67, FLOOR + 0.5, z + 2.28]));
@@ -268,6 +288,7 @@ const ArenaPremium = (() => {
 
   function build(ctx) {
     const ticks = [];
+    if (ctx.owned.has('concourse') || ctx.owned.has('store')) walkway(ctx);
     for (const [id, make] of Object.entries({ courtside, concourse, store, broadcast, plaza })) {
       if (!ctx.owned.has(id)) continue;
       const tick = make(ctx);

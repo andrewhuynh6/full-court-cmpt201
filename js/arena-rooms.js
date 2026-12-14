@@ -174,6 +174,17 @@ const ArenaRooms = (() => {
     const A = z0 + 0.8, B = z1 - 0.8;                          // lane centres
     const gear = [bit(G.box(0.5, 0.12, 0.2), '#374151', [-19.55, 0.06, A - 0.18]), bit(G.box(0.5, 0.12, 0.2), '#374151', [-19.75, 0.06, A + 0.18])];
     [-15, 15].forEach(x => [z0 + 0.15, mid].forEach(z => gear.push(bit(G.cyl(0.04, 0.04, 1.1), '#52525b', [x, 0.55, z]), bit(G.box(0.16, 0.2, 0.16), '#111827', [x, 1.18, z]), bit(G.box(0.5, 0.05, 0.3), '#111827', [x, 0.03, z]))));
+    // hurdles, medicine balls and a bench down the side of the hall
+    const SIDE = z1 + 0.7;
+    for (let i = 0; i < 7; i++) {
+      const x = -13 + i * 1.5;
+      gear.push(bit(G.box(0.1, 0.14, 1), '#f8fafc', [x, 0.82, SIDE]), bit(G.box(0.105, 0.145, 0.22), '#dc2626', [x, 0.82, SIDE]),
+        ...[-0.46, 0.46].flatMap(dz => [bit(G.box(0.06, 0.86, 0.06), '#9ca3af', [x, 0.43, SIDE + dz]), bit(G.box(0.5, 0.05, 0.08), '#374151', [x + 0.2, 0.03, SIDE + dz])]));
+    }
+    ['#dc2626', '#eab308', '#2563eb', '#16a34a', '#7c3aed'].forEach((tone, i) => gear.push(bit(G.ball(0.24), tone, [1 + i * 0.6, 0.24, SIDE])));
+    gear.push(bit(G.box(3.4, 0.12, 0.55), '#a16207', [7, 0.46, SIDE]), ...[-1.5, 1.5].map(dx => bit(G.box(0.12, 0.42, 0.45), '#374151', [7 + dx, 0.21, SIDE])),
+      bit(G.box(0.35, 0.12, 0.3), '#f8fafc', [6.2, 0.58, SIDE]), bit(G.cyl(0.11, 0.11, 0.34, 12), '#38bdf8', [8.2, 0.69, SIDE]));
+    for (let i = 0; i < 6; i++) gear.push(bit(G.cyl(0.02, 0.2, 0.42, 10), '#f97316', [11 + i * 0.9, 0.21, SIDE]));
     solid(g, gear, true);
     [-15, 15].forEach(x => [z0 + 0.15, mid].forEach(z => mesh(g, G.ball(0.04, 8, 6), lit('#ef4444'), x, 1.32, z)));
     const clock = texture(384, 160, (ctx, W, H, time = '0.00') => {

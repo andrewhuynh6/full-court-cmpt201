@@ -66,9 +66,27 @@ const Lecture = (() => {
       ${s.solved ? `<div class="mcq-fb c">✓ ${ex.exp}</div>${picture(i)}` : s.wrong.length ? '<div class="mcq-fb w">Not that one. Try another.</div>' : ''}`;
   }
 
+  // The functions the solution calls, in the order it first calls them.
+  function used(files) {
+    const code = files.map(f => f.code).join('\n');
+    return Object.keys(FUNCS).map(name => [name, code.search(new RegExp(`\\b${name}\\s*\\(`))])
+      .filter(([, where]) => where >= 0).sort((a, b) => a[1] - b[1]).map(([name]) => name);
+  }
+  // One function: its signature, and on tap what the parameters mean.
+  function reference(name) {
+    const [header, signature, args, returns] = FUNCS[name];
+    return `<details><summary><code>${esc(signature)}</code></summary>
+      <p class="fn-inc">#include &lt;${header}&gt;</p>
+      ${args.length ? `<dl>${args.map(([arg, meaning]) => `<dt><code>${esc(arg)}</code></dt><dd>${esc(meaning)}</dd>`).join('')}</dl>` : '<p>No parameters.</p>'}
+      <p><strong>Returns:</strong> ${esc(returns)}</p></details>`;
+  }
+
   function activity(ex, i, s) {
-    const files = ex.files || [{ code: ex.code }];
-    return `${CodeRun.can(ex) ? CodeRun.html(ex) : ''}
+    const files = ex.files || [{ code: ex.code || '' }];
+    const names = used(files);
+    return `${names.length ? `<div class="lec-reveal"><button class="btn btn-secondary btn-sm" aria-expanded="${!!s.funcs}" onclick="Lecture.reveal('funcs')">${s.funcs ? 'Hide the functions' : `Functions you’ll need (${names.length})`}</button></div>
+      ${s.funcs ? `<div class="fn-list"><p class="fn-inc">Tap a function to see what each parameter means.</p>${names.map(reference).join('')}</div>` : ''}` : ''}
+      ${CodeRun.can(ex) ? CodeRun.html(ex) : ''}
       <div class="lec-reveal">
         <button class="btn btn-secondary btn-sm" onclick="Lecture.reveal('hint')">${s.hint ? 'Hide the hint' : 'Show a hint'}</button>
         <button class="btn btn-secondary btn-sm" onclick="Lecture.reveal('sol')">${s.sol ? 'Hide the solution' : 'Show a solution'}</button>

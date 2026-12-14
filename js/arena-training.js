@@ -1,10 +1,9 @@
-// FULL COURT — the training centre: a floor of real rooms around a practice court.
-// It starts with one court; each part you buy builds its room. The first six rooms are here,
-// the other six are in arena-rooms.js. `owned` says which to build.
+// FULL COURT — the training centre: what goes on inside each room. It starts with one practice court;
+// each part you buy builds its room. The first six rooms are here, the other six are in arena-rooms.js,
+// and the two-storey building around them is in arena-building.js. `owned` says which to build.
 
 const ArenaTraining = (() => {
-  // Where everything goes: [left, right, back, front]. The back row of rooms stands against the
-  // back wall, a hallway runs in front of it, then the courts, the wet rooms, the lab and the track.
+  // Where each room is drawn: [left, right, back, front]. arena-building.js moves it to its floor.
   const PLAN = {
     locker: [-22, -14.7, -14.5, -6.4], physio: [-14.7, -7.35, -14.5, -6.4], nutrition: [-7.35, 0, -14.5, -6.4],
     weights: [0, 7.35, -14.5, -6.4], film: [7.35, 14.7, -14.5, -6.4], analytics: [14.7, 22, -14.5, -6.4],
@@ -65,31 +64,16 @@ const ArenaTraining = (() => {
     return ArenaKit.mesh(group, new THREE.PlaneGeometry(w, w * 144 / 512), screenOf(map), x, y, z);
   }
 
-  const glass = () => ArenaKit.once('pane', () => new THREE.MeshStandardMaterial({ color: ArenaKit.color('#cfe8ff'), roughness: 0.05, metalness: 0.4, transparent: true, opacity: 0.14, depthWrite: false }));
   const tiles = () => ArenaKit.once('wet tiles', () => ArenaKit.texture(384, 384, (ctx, W, H) => {
     ctx.fillStyle = '#9fc0cc'; ctx.fillRect(0, 0, W, H);
     for (let x = 0; x < W; x += 48) for (let y = 0; y < H; y += 48) { ctx.fillStyle = (x + y) / 48 % 2 ? '#b5d0da' : '#a9c8d3'; ctx.fillRect(x + 2, y + 2, 44, 44); }
   }));
 
-  // A run of partition: a low solid base, glass above it and a rail on top. along: 'x' or 'z'.
-  function partition(g, along, from, to, at, base, top, tone) {
-    const { solid, bit, G, mesh } = ArenaKit;
-    const length = to - from, mid = (from + to) / 2, where = y => along === 'x' ? [mid, y, at] : [at, y, mid];
-    const size = (h, thick) => along === 'x' ? G.box(length, h, thick) : G.box(thick, h, length);
-    const bits = [bit(size(base, 0.12), tone, where(base / 2))];
-    if (top > base) {
-      bits.push(bit(size(0.05, 0.1), '#94a3b8', where(top)));
-      for (let d = from; d <= to + 0.01; d += length / Math.max(1, Math.round(length / 1.8))) bits.push(bit(G.box(0.07, top, 0.07), '#94a3b8', along === 'x' ? [d, top / 2, at] : [at, top / 2, d]));
-      const pane = mesh(g, along === 'x' ? G.box(length, top - base, 0.02) : G.box(0.02, top - base, length), glass(), ...where((top + base) / 2));
-      pane.renderOrder = 3;
-    }
-    solid(g, bits, false, 0.8);
-  }
-
-  // One room: its floor, side walls, a front wall with a doorway and its sign.
-  // look: floor colour (or 'tile'), sign text and note, and dark = closed walls (the film room).
-  function shell(g, id, { floor, name, note, dark = false, tone = '#334155' }) {
+  // A room's floor. The walls go up around it afterwards, using the name and colour noted here.
+  // floor: a colour or 'tile'.
+  function shell(g, id, { floor, name, note, tone = '#334155' }) {
     const [x0, x1, z0, z1] = PLAN[id], w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    g.userData.label = { name, note, tone };
     if (floor === 'tile') {
       const map = tiles();
       map.wrapS = map.wrapT = THREE.RepeatWrapping;
@@ -98,18 +82,6 @@ const ArenaTraining = (() => {
       m.material.map.repeat.set(2, 2);
       m.receiveShadow = true;
     } else mat(g, cx, cz, w - 0.1, d - 0.1, floor, 0.006);
-    const side = dark ? 2.3 : 1.8, low = dark ? side : 0.4;
-    partition(g, 'z', z0, z1, x0 + 0.08, low, side, tone);
-    partition(g, 'z', z0, z1, x1 - 0.08, low, side, tone);
-    const door = Math.min(1.9, w * 0.3);
-    for (const [from, to] of [[x0, cx - door / 2], [cx + door / 2, x1]]) partition(g, 'x', from, to, z1 - 0.08, dark ? 0.6 : 0.3, dark ? 0.6 : 1.05, tone);
-    if (z0 <= -14.5) {              // the back row hangs its sign high on the building's back wall
-      ArenaKit.solid(g, [ArenaKit.bit(ArenaKit.G.box(w - 0.5, 0.16, 0.06), '#ea580c', [cx, 3.95, -14.47])]);
-      sign(g, name, note, cx, 4.5, -14.42, 3.6);
-    } else {                        // the others have their own low back wall
-      partition(g, 'x', x0, x1, z0 + 0.1, 1.35, 1.35, tone);
-      sign(g, name, note, cx, 0.82, z0 + 0.18, 2.9);
-    }
     return { cx, cz, x0, x1, z0, z1 };
   }
 
@@ -147,51 +119,11 @@ const ArenaTraining = (() => {
     [0.56, 1.16].forEach(y => { for (let i = 0; i < 6; i++) basketball(g).position.set(-0.72 + i * 0.29, y, 0); });
   }
 
-  // ── The building ─────────────────────────────────────────────────
-  // Floor, hallway, back wall with windows and the centre's sign, and low outer walls.
-  function building(group) {
-    const { mesh, solid, bit, G, texture, lit } = ArenaKit;
-    const rubber = ArenaKit.once('rubber', () => texture(512, 512, (ctx, W, H) => {
-      ctx.fillStyle = '#272b34'; ctx.fillRect(0, 0, W, H);
-      for (let i = 0; i < 5000; i++) { ctx.fillStyle = ['#3a404c', '#1d2027', '#59606e'][i % 3]; ctx.fillRect((i * 193) % W, (i * 389 + i * i) % H, 2, 2); }
-      ctx.strokeStyle = '#1a1d24'; ctx.lineWidth = 3; ctx.strokeRect(0, 0, W, H);
-    }));
-    rubber.wrapS = rubber.wrapT = THREE.RepeatWrapping;
-    rubber.repeat.set(10, 7);
-    const floor = mesh(group, new THREE.PlaneGeometry(45.2, 29.4), new THREE.MeshStandardMaterial({ map: rubber, roughness: 0.85 }), 0, 0, -0.3);
-    floor.rotation.x = -Math.PI / 2;
-    floor.receiveShadow = true;
-    mat(group, 0, -5.2, 44.4, 2.3, '#6b7280', 0.004);
-    for (const z of [-6.3, -4.1]) mat(group, 0, z, 44.4, 0.09, '#ea580c', 0.007);
-
-    const bits = [bit(G.box(45.2, 5.2, 0.35), '#d5d8de', [0, 2.6, -14.7]), bit(G.box(45.2, 1.0, 0.05), '#1d2a6b', [0, 0.5, -14.5]),
-      bit(G.box(45.2, 0.2, 0.5), '#475569', [0, 5.25, -14.65]),
-      bit(G.box(0.3, 2.2, 29.2), '#c3c7cf', [-22.45, 1.1, -0.3]), bit(G.box(0.3, 1.0, 29.2), '#c3c7cf', [22.45, 0.5, -0.3]),
-      bit(G.box(45.2, 0.3, 0.3), '#475569', [0, 0.15, 14.3])];
-    for (const x of [-22, -14.7, -7.35, 0, 7.35, 14.7, 22]) bits.push(bit(G.box(0.3, 5.2, 0.3), '#475569', [x, 2.6, -14.45]));
-    bits.push(bit(G.box(10.4, 1.9, 0.3), '#d5d8de', [0, 6.2, -14.75]));
-    solid(group, bits, false, 0.9);
-    for (const x of [-18.35, -11, 18.35]) for (const dx of [-1.9, 1.9]) mesh(group, G.box(1.6, 0.8, 0.05), lit('#bfe0ff'), x + dx, 3.3, -14.48);
-    sign(group, 'CMPT201 PERFORMANCE CENTRE', 'PUT IN THE REPS', 0, 6.15, -14.55, 7.6);
-
-    // wall clock that runs
-    const clock = texture(128, 128, (ctx, W, H, t = 0) => {
-      ctx.clearRect(0, 0, W, H);
-      ctx.fillStyle = '#f8fafc'; ctx.beginPath(); ctx.arc(64, 64, 62, 0, 7); ctx.fill();
-      ctx.strokeStyle = '#111827'; ctx.lineWidth = 6; ctx.stroke();
-      const hand = (turn, len, width, tone) => { ctx.strokeStyle = tone; ctx.lineWidth = width; ctx.beginPath(); ctx.moveTo(64, 64); ctx.lineTo(64 + Math.sin(turn) * len, 64 - Math.cos(turn) * len); ctx.stroke(); };
-      hand(t * 0.02 + 5, 30, 7, '#111827'); hand(t * 0.2, 44, 5, '#111827'); hand(t * Math.PI / 3, 48, 2, '#dc2626');
-    });
-    const dial = mesh(group, new THREE.CircleGeometry(0.55, 32), new THREE.MeshBasicMaterial({ map: clock, transparent: true, toneMapped: false }), 4.7, 6.15, -14.55);
-    dial.raycast = () => {};
-    let ticked = -1;
-    return t => { if (Math.abs(t - ticked) > 0.5) { ticked = t; clock.userData.redraw(t); } };
-  }
-
-  // What you start with: a practice court running three real drills, a coach and two players in the hallway.
+  // What you start with: a practice court running three real drills and a coach.
   function base(g) {
     const { person, pose, plant, basketball, solid, bit, G, mesh, std } = ArenaKit;
     const hx = COURT - 3.8, hz = COURT_Z;
+    mat(g, COURT, COURT_Z, 11.3, 13.9, '#242833', 0.004);
     laid(g, courtWood(), 11, 11, COURT, COURT_Z);
     hoop(g, hx, hz);
 
@@ -223,13 +155,6 @@ const ArenaTraining = (() => {
     solid(g, [bit(G.box(0.55, 0.1, 2.6), '#a16207', [0, 0.46, 8.1]), ...[6.9, 9.3].map(z => bit(G.box(0.4, 0.42, 0.1), '#374151', [0, 0.21, z])),
       bit(G.box(0.55, 0.9, 0.9), '#f8fafc', [0, 0.45, 5.0]), bit(G.cyl(0.2, 0.2, 0.5), '#38bdf8', [0, 1.15, 4.8]), bit(G.cyl(0.2, 0.2, 0.5), '#f97316', [0, 1.15, 5.22]),
       bit(G.box(0.4, 0.16, 0.5), '#e2e8f0', [0, 0.59, 7.4]), bit(G.box(0.4, 0.16, 0.5), '#fdba74', [0, 0.59, 8.6])], true);
-
-    // Two players walking the hallway with their bags.
-    const walkers = [[0, 9, '#475569'], [2.6, 11, '#0f766e']].map(([offset, seed, shirt]) => {
-      const p = who(g, { ...TRACK, shirt, plain: true, seed }, 0, -5.2);
-      solid(p.arms[1].elbow, [bit(G.box(0.24, 0.3, 0.55), '#111827', [0.02, -0.5, 0])]);
-      return { p, offset };
-    });
 
     return t => {
       const n = Math.floor(t / CYCLE), p = t - n * CYCLE, spot = SPOTS[ORDER[n % 8]], before = SPOTS[ORDER[(n + 7) % 8]];
@@ -274,13 +199,6 @@ const ArenaTraining = (() => {
       slider.legs.forEach((leg, i) => { leg.hip.rotation.z = (i ? 1 : -1) * (0.14 + gather * 0.26); });
       plant(slider, 0);
       pose(coach, { reach: 0.25 + 0.2 * Math.max(0, Math.sin(t * 0.8)), nod: Math.sin(t * 1.3) * 0.08 });
-      walkers.forEach(({ p: walker, offset }) => {
-        const k = ((t * 0.07 + offset * 0.19) % 2), going = k < 1;
-        walker.root.position.x = -20 + 40 * (going ? k : 2 - k);
-        walker.root.position.z = going ? -4.75 : -5.65;
-        walker.root.rotation.y = going ? Math.PI / 2 : -Math.PI / 2;
-        pose(walker, { stride: 0.34, phase: t * 5 + offset });
-      });
     };
   }
 
@@ -486,7 +404,7 @@ const ArenaTraining = (() => {
 
     film(g) {
       const { solid, bit, G, mesh, pose, statue, texture } = ArenaKit;
-      shell(g, 'film', { floor: '#2a1a3f', name: 'FILM ROOM', note: 'STUDY THE TAPE', dark: true, tone: '#1e1b2e' });
+      shell(g, 'film', { floor: '#2a1a3f', name: 'FILM ROOM', note: 'STUDY THE TAPE', tone: '#6d28d9' });
       const r = sub(g, -0.2, -4.55);                        // the screen ends up against the back wall
       const bits = [bit(G.box(5.5, 3.3, 0.18), '#111827', [11.2, 2.2, -9.82]),
         bit(G.box(0.6, 0.3, 0.6), '#27272a', [11.2, 1.55, -4.75]), bit(G.cyl(0.05, 0.05, 1.4), '#52525b', [11.2, 0.7, -4.75]), bit(G.cyl(0.11, 0.11, 0.16), '#a5f3fc', [11.2, 1.55, -5.1], [Math.PI / 2, 0, 0])];
@@ -666,19 +584,7 @@ const ArenaTraining = (() => {
     m.rotation.x = -Math.PI / 2;
   }
 
-  function build(group, owned, registry) {
-    const ticks = [building(group), base(group)];
-    const makers = { ...PARTS, ...ArenaRooms };
-    Object.entries(PLAN).forEach(([id, spot]) => {
-      const g = new THREE.Group();
-      g.userData.zone = `part:${id}`;    // tapping a room, or its empty plot, shows that part
-      group.add(g);
-      if (!owned.has(id)) { plot(g, spot); return; }
-      (registry[id] ||= []).push(g);
-      ticks.push(makers[id](g));
-    });
-    return { update: t => ticks.forEach(tick => tick(t)) };
-  }
+  const build = (group, owned, registry) => ArenaBuilding.assemble(group, owned, registry, { base, makers: { ...PARTS, ...ArenaRooms }, plot });
 
   const tools = { PLAN, TRACK, STAFF, font, screenOf, arc, ease, who, face, ahead, sub, hinge, mat, sign, shell };
   return { build, tools };

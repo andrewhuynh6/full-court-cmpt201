@@ -44,10 +44,10 @@ const ArenaUpgrades = (() => {
   function ribbon({ sections, tag, group, owned }) {
     const { solid, bit, G } = ArenaKit;
     const map = ribbonMap();
-    sections.forEach(({ holder, name, geo }) => {
-      const g = tag(holder, 'ribbon'), { spec, top, back, suites, upper } = geo;
-      strip(g, map, spec.length, 0.72, 0, 0.45, 0.6);
-      if (name === 'near') return;                              // a high board there would block the camera
+    sections.forEach(({ front, high, geo }) => {
+      const { spec, top, back, suites, upper } = geo;
+      strip(tag(front, 'ribbon'), map, spec.length, 0.72, 0, 0.45, 0.6);
+      const g = tag(high, 'ribbon');
       const y = suites ? top + 2.45 : upper ? top + 0.95 : top + 1.5;
       const z = suites ? -back - 0.2 : upper ? -back - 0.28 : -back + 0.05;
       solid(g, [bit(G.box(spec.length + 0.2, 1.02, 0.14), '#05070f', [0, y, z - 0.09])]);
@@ -175,16 +175,16 @@ const ArenaUpgrades = (() => {
   }
 
   // ── Upper deck: banners, roof trusses and the press box ──────────
-  function deck({ group, tag, sections }) {
+  function deck({ outer, tag, sections, owned }) {
     const { mesh, solid, bit, G } = ArenaKit;
-    const g = tag(group, 'deck');
+    const g = tag(outer.far, 'deck'), lift = owned.has('concourse') || owned.has('store') ? 5 : 0;
     const flags = ['2022', '2023', '2024', '2025', '2026'].map((year, i) => {
       const cloth = ArenaKit.texture(128, 256, (ctx, W, H) => {
         ctx.fillStyle = i % 2 ? '#1d2a6b' : '#9a3412'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = '#fde68a'; ctx.fillRect(0, 0, W, 12); ctx.fillRect(0, H - 12, W, 12);
         ctx.textAlign = 'center'; ctx.font = font(46); ctx.fillText('CHAMPS', W / 2, H * 0.34, W - 8); ctx.fillStyle = '#fff'; ctx.font = font(56); ctx.fillText(year, W / 2, H * 0.68);
       });
       const { top, gap, upper, back } = sections.find(s => s.name === 'far').geo;
-      const y = top + gap + upper * 0.55 + 1.9, z = -11 - back - 1.2 - (upper - 1) * 0.86;
+      const y = top + gap + upper * 0.55 + 1.9 + lift, z = -11 - back - 1.2 - (upper - 1) * 0.86;
       return mesh(g, new THREE.PlaneGeometry(1.7, 3), new THREE.MeshBasicMaterial({ map: cloth, side: THREE.DoubleSide }), -12 + i * 6, y, z);
     });
     const roof = [];
@@ -210,8 +210,8 @@ const ArenaUpgrades = (() => {
     const spare = new THREE.Group();
     const guests = ['#111827', '#f8fafc', '#be123c', '#1d4ed8'].map((shirt, i) =>
       statue(spare, { shirt, trim: '#e5e7eb', pants: true, sleeves: true, seed: i * 2 + 1 }, { reach: i % 2 ? 0.45 : 0.15 }, 0, 0));
-    holders.forEach(({ holder, name, geo }) => {
-      const g = tag(holder, 'suites'), { spec, top, back } = geo;
+    holders.forEach(({ high, name, geo }) => {
+      const g = tag(high, 'suites'), { spec, top, back } = geo;
       const count = Math.floor(spec.length / 3.5), width = spec.length / count;
       const front = -back - 0.35, rear = front - 1.75, floor = top + 0.25;
       const bits = [bit(G.box(spec.length, 0.26, 1.95), '#1f2937', [0, floor - 0.13, front - 0.85]),
@@ -244,7 +244,7 @@ const ArenaUpgrades = (() => {
   }
 
   // ── Light show ───────────────────────────────────────────────────
-  function lights({ group, tag, sections, owned }) {
+  function lights({ group, tag, sections, corners }) {
     const { solid, bit, G, mesh } = ArenaKit;
     const g = tag(group, 'lights');
     const TONES = ['#ff3b6b', '#3bd6ff', '#ffd23b', '#8b5cff', '#3bff9a', '#ff8a2a'];
@@ -291,15 +291,15 @@ const ArenaUpgrades = (() => {
     });
     // thousands of phone lights in the stands
     const twinkle = [0, 1, 2].map(() => new THREE.PointsMaterial({ color: '#ffffff', size: 0.17, ...additive(1) }));
-    sections.forEach(({ holder, seatSpots }) => {
-      const inside = tag(holder, 'lights');
+    [...sections, ...corners].forEach(({ seatSpots }) => seatSpots.forEach(({ level, points }) => {
+      const inside = tag(level, 'lights');
       twinkle.forEach((material, k) => {
-        const points = seatSpots.filter((_, i) => i % 9 === k * 3).map(p => new THREE.Vector3(...p));
-        const cloud = new THREE.Points(new THREE.BufferGeometry().setFromPoints(points), material);
+        const lit = points.filter((_, i) => i % 9 === k * 3).map(p => new THREE.Vector3(...p));
+        const cloud = new THREE.Points(new THREE.BufferGeometry().setFromPoints(lit), material);
         cloud.raycast = () => {};
         inside.add(cloud);
       });
-    });
+    }));
     // confetti cannons
     const COUNT = 420, tones = ['#facc15', '#fb923c', '#38bdf8', '#f472b6', '#4ade80'];
     const flakes = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.15, 0.22), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, toneMapped: false }), COUNT);

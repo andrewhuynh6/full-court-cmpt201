@@ -1,14 +1,14 @@
 // FULL COURT — your home arena on the Upgrades tab: a live 3D game that grows with each part you buy.
 // Looks only: coins and ratings live in season.js. Uses the three.js loader from lab3d.js, with the
 // pieces in arena-kit.js, arena-game.js, arena-stadium.js, arena-upgrades.js, arena-premium.js,
-// arena-training.js and arena-rooms.js.
+// arena-training.js, arena-rooms.js and arena-building.js.
 
 const Arena = (() => {
   const still = window.matchMedia('(prefers-reduced-motion: reduce)');
   const VIEWS = [['broadcast', 'Broadcast'], ['courtside', 'Courtside'], ['training', 'Training'], ['tour', 'Tour']];
   let renderer, scene, camera, key, hemi, content, host, resizer, watcher, pick = null, drag = null;
   let parts = null, view = 'broadcast', azimuth = 0, tourStart = 0, frame = null, lastFrame = 0, onScreen = true, eye = null;
-  let want = null, details = {}, builtKey = '', grow = null, burst = null, tags = [], frames = 1;
+  let want = null, details = {}, builtKey = '', grow = null, burst = null, tags = [], frames = 1, inside = null;
   let clock = 22;   // game time in seconds; starts mid-play so the first picture has action in it
 
   // For each part: its short name, where its ＋ tag floats, and the close-up camera.
@@ -21,24 +21,17 @@ const Arena = (() => {
     lights:    { short: 'Light show', at: [-13, 11, -6],      eye: [-22, 14, 25],    look: [0, 6, -3] },
     floor:     { short: 'Floor',      at: [6, 0.4, 3.5],      eye: [0, 17, 15],      look: [0, 0, 0.5] },
     courtside: { short: 'Courtside',  at: [-7, 1.5, 9],       eye: [-1, 4.6, 0.5],   look: [-5.5, 0.9, 9] },
-    concourse: { short: 'Food court', at: [20, 3, -15],       eye: [13, 9.5, -2],    look: [20.3, 1.4, -15.5] },
-    store:     { short: 'Team store', at: [-20, 6.5, -17],    eye: [-13, 9, -5],     look: [-20.2, 4.6, -18] },
+    concourse: { short: 'Food court', at: [10, 11.5, -26],    eye: [3, 16, -9],      look: [10, 9.6, -25.5] },
+    store:     { short: 'Team store', at: [-10.4, 13, -26],   eye: [-4, 16, -10],    look: [-10.6, 10, -26] },
     broadcast: { short: 'Broadcast',  at: [11, 2.4, 8.9],     eye: [3, 7.5, 17],     look: [8.5, 2.2, 5] },
     plaza:     { short: 'Plaza',      at: [0, 1, 12],         eye: [10, 9, -45.5],   look: [-0.5, 4.8, -73], burst: [0, 4, -68] },
-    locker:    { short: 'Lockers',    at: [-18.3, 2.6, -10.5], eye: [-14.8, 8.4, 0.2], look: [-18.4, 0.8, -10.8] },
-    physio:    { short: 'Physio',     at: [-11, 2.2, -10.5],   eye: [-8, 8.4, 0.2],    look: [-11, 0.8, -10.8] },
-    nutrition: { short: 'Kitchen',    at: [-3.7, 2.2, -10.5],  eye: [-1, 8.4, 0.2],    look: [-3.7, 0.9, -11] },
-    weights:   { short: 'Weights',    at: [3.7, 2.4, -10.5],   eye: [6.6, 8.4, 0.2],   look: [3.7, 0.8, -10.8] },
-    film:      { short: 'Film room',  at: [11, 2.8, -10.5],    eye: [9.6, 8, 0.2],     look: [11, 1.4, -11] },
-    analytics: { short: 'Analytics',  at: [18.3, 2.4, -10.5],  eye: [15.4, 8.4, 0.2],  look: [18.3, 1.1, -11] },
-    court2:    { short: 'Court 2',    at: [-16.4, 1.8, 3],     eye: [-11, 9.5, 16.5],  look: [-16.4, 0.8, 2] },
-    machine:   { short: 'Shooting',   at: [4.3, 3.2, 0],       eye: [9.5, 9, 13],      look: [4.2, 0.9, 1.2] },
-    ice:       { short: 'Ice baths',  at: [11.5, 1.6, -0.8],   eye: [8, 7.5, 7.5],     look: [11.5, 0.4, -0.7] },
-    hydro:     { short: 'Hydro pool', at: [11.5, 2, 6.6],      eye: [8, 6.8, 16],      look: [11.5, 0.7, 6.6] },
-    lab:       { short: 'Sports lab', at: [18.5, 2, 3],        eye: [10.5, 11, 16],    look: [18.5, 0.6, 2.4] },
-    track:     { short: 'Sprint track', at: [-7, 1.2, 12],     eye: [4, 8, 25],        look: [-4, 0.6, 12] },
+    // training rooms: only the name here, arena-building.js knows where each room is
+    locker: { short: 'Lockers' }, physio: { short: 'Physio' }, nutrition: { short: 'Kitchen' }, weights: { short: 'Weights' },
+    film: { short: 'Film room' }, analytics: { short: 'Analytics' }, court2: { short: 'Court 2' }, machine: { short: 'Shooting' },
+    ice: { short: 'Ice baths' }, hydro: { short: 'Hydro pool' }, lab: { short: 'Sports lab' }, track: { short: 'Sprint hall' },
   };
   const inRoom = id => PARTS.training.some(p => p.id === id);
+  const spotAt = id => SPOTS[id].at || ArenaBuilding.at(id);
   const small = () => Math.min(window.innerWidth, window.innerHeight) < 600;
   const lerp = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
 
@@ -97,7 +90,7 @@ const Arena = (() => {
       if (view !== 'broadcast' && view !== 'training' && view !== 'part') setView('broadcast');
       azimuth = drag.from - dx * 0.006;
       if (view === 'training') azimuth = Math.max(-0.7, Math.min(0.7, azimuth));
-      if (view === 'part') azimuth = Math.max(-0.8, Math.min(0.8, azimuth));
+      if (view === 'part' && !inRoom(want.selected)) azimuth = Math.max(-0.8, Math.min(0.8, azimuth));
       redraw();
     });
     canvas.addEventListener('pointerup', e => {
@@ -197,9 +190,9 @@ const Arena = (() => {
   function target() {
     const ballX = ArenaGame.ballAt(clock).at[0], all = shots(ballX);
     if (view === 'courtside') return all.courtside;
-    if (view === 'part') return orbit(SPOTS[want.selected], azimuth);
+    if (view === 'part') return inRoom(want.selected) ? ArenaBuilding.inside(want.selected, azimuth) : orbit(SPOTS[want.selected], azimuth);
     if (view === 'training') {
-      const radius = 46, up = 0.74, look = [0, 0, -0.2];
+      const radius = 55, up = 0.72, look = [0, 1.6, -1.6];
       return { eye: [look[0] + Math.sin(azimuth) * radius * Math.cos(up), 1 + radius * Math.sin(up), look[2] + Math.cos(azimuth) * radius * Math.cos(up)], look };
     }
     if (view === 'tour') {
@@ -217,9 +210,12 @@ const Arena = (() => {
     const aspect = w / h, goal = target();
     renderer.setSize(w, h, false);
     camera.aspect = aspect;
+    // Inside a room there is nowhere to step back to, so the lens gets wider instead.
+    const indoors = view === 'part' && inRoom(want.selected);
+    camera.fov = indoors ? Math.max(58, Math.min(84, 2 * Math.atan(1 / aspect) * 180 / Math.PI)) : 36;
     camera.updateProjectionMatrix();
     // Narrow screens step back so the whole court stays in the picture.
-    const back = Math.max(1, (view === 'courtside' || view === 'part' ? 1.2 : 1.4) / aspect);
+    const back = indoors ? 1 : Math.max(1, (view === 'courtside' || view === 'part' ? 1.2 : 1.4) / aspect);
     scene.fog.near = 60 * back;     // stepping back must not sink the court into the haze
     scene.fog.far = 118 * back;
     const wanted = { eye: goal.eye.map((v, i) => goal.look[i] + (v - goal.look[i]) * back), look: goal.look };
@@ -256,7 +252,7 @@ const Arena = (() => {
     const seen = tags.map(tag => {
       let spot = null;
       if ((view === 'broadcast' || room) && inRoom(tag.id) === room) {
-        v.set(...SPOTS[tag.id].at).project(camera);
+        v.set(...spotAt(tag.id)).project(camera);
         if (v.z < 1) spot = { tag, x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h };
       }
       tag.el.hidden = !spot;
@@ -278,7 +274,7 @@ const Arena = (() => {
 
   // ── A new part rises into place ──────────────────────────────────
   function startGrow(id) {
-    const count = 160, spot = SPOTS[id].burst || SPOTS[id].at;
+    const count = 160, spot = SPOTS[id].burst || spotAt(id);
     const flakes = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.2, 0.2), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, toneMapped: false }), count);
     for (let i = 0; i < count; i++) flakes.setColorAt(i, ArenaKit.color(['#facc15', '#fb923c', '#ffffff', '#38bdf8'][i % 4]));
     flakes.frustumCulled = false;
@@ -330,10 +326,9 @@ const Arena = (() => {
       if (parts.shot !== shotClock) hoop.clock.userData.redraw(shotClock);
     });
     parts.shot = shotClock;
-    // Stands between the camera and the court get out of the way.
-    const { x, z } = camera.position, far = Math.hypot(x, z) || 1;
-    const blocks = { far: -z / far > 0.45 && z < -11, left: -x / far > 0.55 && x < -17, right: x / far > 0.55 && x > 17, near: false };
-    parts.stadium.sections.forEach(s => { s.holder.visible = !blocks[s.name]; });
+    // Whatever stands between the camera and the court is cut away, so you can spin all the way round.
+    const { x, y, z } = camera.position, far = Math.hypot(x, z) || 1;
+    parts.stadium.cut({ far: -z / far > 0.45 && z < -11, near: z / far > 0.45 && z > 11, left: -x / far > 0.55 && x < -17, right: x / far > 0.55 && x > 17 }, y < 11);
   }
 
   function draw(now) {
@@ -361,7 +356,10 @@ const Arena = (() => {
     const room = view === 'training' || (view === 'part' && inRoom(want.selected));
     azimuth = view === 'training' ? 0.12 : 0;
     if (view === 'tour') tourStart = performance.now();
-    if (room !== wasRoom) eye = null;
+    const only = view === 'part' && room ? want.selected : null;
+    if (room !== wasRoom || only || inside) eye = null;    // never fly through a wall
+    inside = only;
+    parts.training.focus(only);
     parts.arena.visible = !room;
     parts.room.visible = room;
     frames = 1;
@@ -428,6 +426,7 @@ const Arena = (() => {
       details = info;
       builtKey = '';
       eye = null;
+      inside = null;
       onScreen = true;
       if (watcher) watcher.disconnect();
       if (window.IntersectionObserver) {
