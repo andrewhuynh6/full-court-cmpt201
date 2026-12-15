@@ -322,7 +322,10 @@ function mockCardHtml() {
       <div class="round-title">Lectures 7–12 and labs 5–11</div>
       <div class="round-sub">${MOCK_QUESTIONS.length} questions · ${MOCK.minutes / 60} hours${saved ? ' · one attempt in progress' : rec.attempts ? ` · best ${rec.best}%` : ''}</div>
     </div>
-    <button class="btn btn-gold" onclick="${saved ? 'resumeMock()' : 'showMockIntro()'}">${saved ? 'Resume' : rec.attempts ? 'Retake' : 'Start'}</button>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+      <button class="btn btn-gold" onclick="${saved ? 'resumeMock()' : 'showMockIntro()'}">${saved ? 'Resume' : rec.attempts ? 'Retake' : 'Start'}</button>
+      ${saved ? '<button class="btn btn-secondary btn-sm" onclick="showMockIntro()">Start over</button>' : ''}
+    </div>
   </div>`;
 }
 
