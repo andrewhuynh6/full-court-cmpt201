@@ -437,11 +437,12 @@ int main(void) {
       ? files.map(f => ({ file: f.file, code: `#define main ${files.length > 1 ? f.file.replace('.c', '') : 'student'}_main\n#line 1 "${f.file}"\n${f.code}` }))
       : [];
     const extra = [...sources, { file: 'guard.c', code: GUARD }];
+    const headers = ex.headers || [];   // stand-in libraries: sent along, not compiled on their own
     return {
       compiler: COMPILER, stdin,
       code: ex.driver || files[0].code,
-      codes: extra,
-      'compiler-option-raw': [...extra.map(f => f.file), '-pthread', '-lrt', ex.driver ? '-Wno-return-type' : ''].filter(Boolean).join('\n'),
+      codes: [...extra, ...headers],
+      'compiler-option-raw': [...extra.map(f => f.file), headers.length ? '-I.' : '', '-pthread', '-lrt', ex.driver ? '-Wno-return-type' : ''].filter(Boolean).join('\n'),
     };
   }
 
@@ -499,7 +500,7 @@ int main(void) {
       ${cfg.files.map((f, i) => `<label class="step-label" for="code${i}">${f.name}</label>
         <textarea class="code-edit" id="code${i}" data-file="${i}" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"></textarea>`).join('')}
       ${cfg.stdin !== undefined ? '<label class="step-label" for="runIn">Typed into the client</label><textarea class="code-edit run-in" id="runIn" rows="3" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea>' : ''}
-      <div class="run-bar"><button class="btn btn-primary" data-a="run">▶ Run</button><button class="btn btn-secondary btn-sm" data-a="reset">Start over</button></div>
+      <div class="run-bar"><button class="btn btn-primary" data-a="run">${cfg.button || '▶ Run'}</button><button class="btn btn-secondary btn-sm" data-a="reset">Start over</button></div>
       <div class="run-result" aria-live="polite">${resultHtml(ex.title)}</div>
       <p class="run-note">Run sends your code to wandbox.org, a free outside service, to compile it. Don't put anything private in it.</p>
     </div>`;
@@ -548,7 +549,7 @@ int main(void) {
       try {
         const r = results[title] = tidy(await send(request(cfg, codes, stdin)), stdin);
         // the deadlock starter gets stuck by itself, so only the fixed program pays
-        if (judge(title, r)[0] && !r.timedOut) earnCoins(`code:${title}`, STUDY_COINS.code, 'code solved');
+        if (judge(title, r)[0] && !r.timedOut) { earnCoins(`code:${title}`, STUDY_COINS.code, 'code solved'); cfg.done?.(); }
       }
       catch (err) {
         results[title] = { error: err.message === 'busy' ? 'The code runner is busy. Wait half a minute, then press Run again.'

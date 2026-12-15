@@ -51,6 +51,7 @@ function buildLayout() {
         ${navItem('dashboard','Home','dashboard','house')}
         <div class="nav-section-label">Training</div>
         ${navItem('learn','Learn','learn','book-open')}
+        ${navItem('labs','Labs','labs','cpu')}
         ${navItem('playoffs','Playoffs','playoffs','trophy')}
         ${navItem('drills','Daily Drills','drills','target','Drills')}
                 <div class="nav-item nav-phone" id="nav-games" onclick="navigate('drills')"><span class="nav-ico">${icon('target',22)}</span><span class="nav-short">Games</span></div>
@@ -82,6 +83,7 @@ function buildLayout() {
       </div>
       <div id="view-dashboard" class="view active"></div>
       <div id="view-learn"     class="view"></div>
+      <div id="view-labs"      class="view"></div>
       <div id="view-playoffs"  class="view"></div>
       <div id="view-drills"    class="view"></div>
       <div id="view-lab3d"     class="view"></div>
@@ -243,6 +245,7 @@ function navigate(view) {
   if (view === 'playoffs')    renderPlayoffs();
   if (view === 'drills')      renderDrills();
   if (view === 'learn')       showLearnView();
+  if (view === 'labs')        Labs.show();
   if (view === 'lab3d')       Lab.show();
   window.scrollTo(0,0);
 }

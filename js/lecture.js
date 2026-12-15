@@ -144,5 +144,5 @@ const Lecture = (() => {
   function reveal(what) { const s = seen(current()); s[what] = !s[what]; render(host, lesson); }
   function go(d) { at[lesson.id] = Math.max(0, current() + d); render(host, lesson); window.scrollTo(0, 0); }
 
-  return { render, answer, reveal, go, addPictures };
+  return { render, answer, reveal, go, addPictures, used, reference };
 })();

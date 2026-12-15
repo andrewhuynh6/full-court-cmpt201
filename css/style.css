@@ -1107,3 +1107,25 @@ table.mini th { font-size: 12px; letter-spacing: 1px; text-transform: uppercase;
 .mock-ref { max-width: 1040px; margin-bottom: 18px; }
 .mock-ref summary { cursor: pointer; font-weight: 700; min-height: 24px; }
 .mock-ref .code-block, .lesson-page .mock-ref .code-block { max-height: 50vh; overflow: auto; font-size: 13px; }
+
+/* ── LABS TAB ─────────────────────────────────────────────────── */
+.crs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
+.crs-card { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 22px; text-align: left; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); cursor: pointer; }
+.crs-card:hover { border-color: var(--ball); }
+.crs-card:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.crs-num { font-family: 'Bebas Neue', sans-serif; font-size: 26px; letter-spacing: 1px; line-height: 1; color: var(--ball-text); }
+.crs-name { flex: 1; font-size: 18px; font-weight: 700; line-height: 1.35; color: var(--white); }
+.crs-sub { font-size: 14px; color: var(--dim); }
+.crs-card .progress-bar, .crs-card .progress-fill { display: block; }
+.lesson-page .step-wrap.crs-wrap { max-width: 1160px; margin: 0 auto; }
+.crs-title { margin: 18px 0 14px; font-size: 34px; line-height: 1.1; color: var(--white); }
+.crs-tabs { display: flex; flex-wrap: wrap; }
+.crs-tick { color: var(--ok); font-weight: 800; }
+.crs-note { font-size: 14.5px !important; color: var(--dim); }
+.crs-q + .crs-q { margin-top: 28px; }
+.crs-tabs .seg-btn.active .crs-tick { color: inherit; }
+@media (max-width: 700px) {
+  .crs-tabs { position: relative; display: flex; flex-wrap: nowrap; overflow-x: auto; }
+  .crs-tabs .seg-btn { flex: none; }
+  .crs-title { font-size: 27px; }
+}
