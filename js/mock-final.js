@@ -339,7 +339,7 @@ function showMockIntro() {
         <ul class="exam-rules">
           <li><strong>${count(1)} multiple choice</strong> (1 pt), <strong>${count(2)} short answers</strong> (2 pts, 2–3 sentences) and <strong>${count(4)} code or reasoning</strong> (4 pts). ${mockTotal()} points.</li>
           <li><strong>${MOCK.minutes / 60} hours</strong>, closed book, with a reference page of function prototypes.</li>
-          <li>Multiple choice is marked for you. For the rest, you tick the key points you covered.</li>
+          <li>Multiple choice is marked for you, and the right answer shows straight away. For the rest, tick the key points you covered at the end, or tap Show model answer to peek.</li>
           <li>Your answers are kept on this device, so you can resume. The clock keeps running.</li>
         </ul>
         <button class="btn btn-gold btn-lg" style="margin-top:16px" onclick="startMock()">Begin exam</button>

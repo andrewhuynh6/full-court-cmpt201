@@ -114,7 +114,7 @@ function showRoundIntro(chId) {
         <ul class="exam-rules">
           <li><strong>${PLAYOFF.roundCount} questions</strong> drawn from every lesson in this topic.</li>
           <li><strong>${PLAYOFF.roundMinutes} minutes.</strong> Unanswered questions count as wrong.</li>
-          <li><strong>No feedback until the end.</strong> You cannot go back.</li>
+          <li><strong>The right answer shows after each question.</strong> You cannot go back or change it.</li>
           <li><strong>Pass with ${PLAYOFF.passPct}%.</strong> The first pass earns a ${roundPackOf(ch.id)} and 100 XP.</li>
           <li>Leaving this screen ends the attempt. Misses go into your review queue.</li>
         </ul>
@@ -230,7 +230,13 @@ function renderExamQuestion() {
   renderQuestion(document.getElementById('q-host'), q, ok => {
     st.answers[st.idx] = ok;
     document.getElementById('exam-next').disabled = false;
-  }, { quiet: true, initial: it.self && prev ? prev.text : '', onText: t => { st.answers[st.idx] = { text: t }; } });
+  }, { quiet: it.self, initial: it.self && prev ? prev.text : '', onText: t => { st.answers[st.idx] = { text: t }; } });
+  // The mock final lets you peek at the model answer of a written question while you study.
+  if (it.self && st.kind === 'mock') {
+    const host = document.getElementById('q-host');
+    host.insertAdjacentHTML('beforeend', '<button class="btn btn-secondary btn-sm" id="peek" style="margin-top:12px">Show model answer</button><div id="peek-box"></div>');
+    document.getElementById('peek').onclick = e => { e.target.remove(); document.getElementById('peek-box').innerHTML = modelAnswerHtml(q); };
+  }
   window.scrollTo(0, 0);
 }
 
