@@ -81,6 +81,7 @@ function renderPlayoffs() {
       <div class="page-hdr"><h2>Playoffs</h2>
         <p>Finish a topic's lessons, then play its round, in any order. Win every round to reach the Championship.</p></div>
       <div class="bracket">
+        ${mockCardHtml()}
         ${core.map((ch, i) => roundCardHtml(ch, 'ROUND ' + (i + 1))).join('')}
         <div class="champ-card ${fs.state}">
           <div class="champ-trophy">${icon('trophy', 34)}</div>
@@ -205,6 +206,7 @@ function examTick() {
   const left = Math.max(0, examState.endsAt - Date.now());
   el.textContent = fmtClock(left);
   el.classList.toggle('low', left < Math.min(5 * 60000, examState.minutes * 6000));
+  if (examState.kind === 'mock') saveMock();
   if (left <= 0) finishRun(true);
 }
 
@@ -222,7 +224,7 @@ function renderExamQuestion() {
       <div class="mcq-q-text">${qBody(q)}</div>
       <div id="q-host"></div>
     </div>
-    <div class="mcq-nav"><button class="btn btn-primary" id="exam-next" ${it.self ? '' : 'disabled'} onclick="examNext()">${last ? (st.kind === 'final' ? 'Submit exam' : 'Finish exam') : 'Next →'}</button></div>
+    <div class="mcq-nav"><button class="btn btn-primary" id="exam-next" ${it.self ? '' : 'disabled'} onclick="examNext()">${last ? (st.kind === 'round' ? 'Finish exam' : 'Submit exam') : 'Next →'}</button></div>
   </div>`;
   const prev = st.answers[st.idx];
   renderQuestion(document.getElementById('q-host'), q, ok => {
@@ -313,18 +315,19 @@ function finishExam() {
   touchStreak(AppState);
   const pct = Math.round(earned / total * 100);
   const passed = pct >= PLAYOFF.passPct;
-  const isFinal = st.kind === 'final';
-  const rec = isFinal ? (AppState.exam || (AppState.exam = { best: 0, attempts: 0, passed: false }))
+  const isFinal = st.kind === 'final', isMock = st.kind === 'mock', whole = isFinal || isMock;
+  if (isMock) clearMock();
+  const rec = whole ? (AppState[isMock ? 'mock' : 'exam'] || (AppState[isMock ? 'mock' : 'exam'] = { best: 0, attempts: 0, passed: false }))
     : ((AppState.playoffs = AppState.playoffs || {})[st.chId] = AppState.playoffs[st.chId] || { best: 0, attempts: 0, passed: false });
-  const firstPass = passed && !rec.passed;
+  const firstPass = passed && !rec.passed && !isMock;
   const paid = isFinal && diamondPaid(rec);
-  const givesPack = isFinal ? !paid && pct >= DIAMOND_PCT : firstPass;
+  const givesPack = isFinal ? !paid && pct >= DIAMOND_PCT : firstPass;   // the mock pays XP only
   if (isFinal) rec.diamond = paid || givesPack;
   rec.attempts++; rec.best = Math.max(rec.best, pct); if (passed) rec.passed = true;
   const packType = isFinal ? FINAL_PACK : roundPackOf(st.chId);
   let packIdx = -1;
   if (givesPack) { givePack(AppState, packType, isFinal ? 'Championship' : st.title); packIdx = AppState.packQueue.length - 1; }
-  const xp = Math.round(earned * (isFinal ? 4 : 5)) + (firstPass ? (isFinal ? 300 : 100) : 0);
+  const xp = Math.round(earned * (whole ? 4 : 5)) + (firstPass ? (isFinal ? 300 : 100) : 0);
   if (xp) { addXP(AppState, xp); updateSidebar(); }
   saveState(AppState);
   updatePackBadge();
@@ -332,11 +335,11 @@ function finishExam() {
   const secs = Math.round(((st.endedAt || Date.now()) - st.startedAt) / 1000);
   const time = Math.floor(secs / 3600) ? Math.floor(secs / 3600) + 'h ' + String(Math.floor(secs / 60) % 60).padStart(2, '0') + 'm' : Math.floor(secs / 60) + 'm ' + String(secs % 60).padStart(2, '0') + 's';
   const grade = pct >= 90 ? 'A' : pct >= 80 ? 'B' : pct >= PLAYOFF.passPct ? 'C' : 'D';
-  const chRows = isFinal ? CHAPTERS.filter(c => byCh[c.id]).map(ch => {
+  const chRows = whole ? CHAPTERS.filter(c => byCh[c.id]).map(ch => {
     const r = byCh[ch.id], p = Math.round(r.got / r.total * 100);
     return `<div class="exam-ch"><div class="exam-ch-name">${icon(ch.icon, 18)} ${ch.title}</div><div class="exam-ch-bar"><div class="progress-bar" style="margin:0"><div class="progress-fill" style="width:${p}%"></div></div></div><div class="exam-ch-score">${Math.round(r.got * 10) / 10}/${r.total}</div></div>`;
   }).join('') : '';
-  const weakest = isFinal ? Object.entries(byCh).map(([id, r]) => ({ id, p: r.got / r.total })).sort((a, b) => a.p - b.p)[0] : null;
+  const weakest = whole ? Object.entries(byCh).map(([id, r]) => ({ id, p: r.got / r.total })).sort((a, b) => a.p - b.p)[0] : null;
   const weakCh = weakest && CHAPTERS.find(c => c.id === weakest.id);
   document.getElementById('view-playoffs').innerHTML = `
     <div class="topbar"><div class="topbar-title">${icon('trophy', 22)} ${isFinal ? 'CHAMPIONSHIP' : st.title} RESULTS</div>
@@ -344,13 +347,13 @@ function finishExam() {
     <div class="page-wrap"><div class="step-wrap">
       <div class="final-screen" style="padding-top:8px">
         <div class="final-score">${pct}%</div>
-        <div class="final-grade ${grade}">${passed ? (isFinal ? 'CHAMPION' : 'ROUND WON') : 'NOT YET'}${st.timeUp ? ' · TIME UP' : ''}</div>
+        <div class="final-grade ${grade}">${passed ? (isFinal ? 'CHAMPION' : isMock ? 'PASSED' : 'ROUND WON') : 'NOT YET'}${st.timeUp ? ' · TIME UP' : ''}</div>
         <div class="final-xp-earned">+${xp} XP${firstPass ? ' · FIRST PASS BONUS' : ''}</div>
         ${isFinal && !rec.diamond ? `<div class="exam-meta">Score ${DIAMOND_PCT}% to earn the ${FINAL_PACK}.</div>` : ''}
         <div class="exam-meta">${Math.round(earned * 10) / 10} of ${total} pts · ${time}${pct >= rec.best && rec.attempts > 1 ? ' · New best' : ''}</div>
         ${packIdx >= 0 ? `<button class="btn btn-gold" data-pack-btn style="margin-top:14px" onclick="openPack(${packIdx})">${icon('gift', 18)} Open your ${packType}</button>` : ''}
       </div>
-      ${isFinal ? `<div class="panel"><div class="panel-title">Score by topic</div>${chRows}
+      ${whole ? `<div class="panel"><div class="panel-title">Score by topic</div>${chRows}
         ${weakCh && weakest.p < 1 ? `<div class="exam-weak">Weakest: <strong>${weakCh.title}</strong>. Open that topic to study it.</div>` : ''}</div>` : ''}
       ${missed.length ? `<div class="panel" style="margin-top:16px"><div class="panel-title">Questions to learn from (${missed.length})</div>${missed.map(m => `<div class="exam-miss">
         <div class="exam-miss-q">${m.self ? m.q.q : qBody(m.q).replace(/<div class="code-block">[\s\S]*?<\/div>/, '')}</div>
@@ -358,7 +361,7 @@ function finishExam() {
         ${m.self ? '' : `<div class="exam-miss-e">${m.q.exp}</div>`}</div>`).join('')}
         <div class="review-sub" style="margin-top:12px">These are now in your review queue.</div></div>` : ''}
       <div style="display:flex;gap:10px;margin-top:18px;flex-wrap:wrap">
-        <button class="btn btn-gold" onclick="${isFinal ? 'showFinalIntro()' : `showRoundIntro('${st.chId}')`}">Retake</button>
+        <button class="btn btn-gold" onclick="${isFinal ? 'showFinalIntro()' : isMock ? 'showMockIntro()' : `showRoundIntro('${st.chId}')`}">Retake</button>
         ${missed.length ? `<button class="btn btn-primary" onclick="startReview()">Review mistakes</button>` : ''}
         <button class="btn btn-secondary" onclick="renderPlayoffs()">Back to bracket</button>
       </div>

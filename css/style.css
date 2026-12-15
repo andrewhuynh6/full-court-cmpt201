@@ -1102,3 +1102,8 @@ table.mini th { font-size: 12px; letter-spacing: 1px; text-transform: uppercase;
 .standings th:nth-child(2), .standings td:nth-child(2) { text-align: left; }
 .standings tr.me td { background: var(--ball2); color: var(--ball-text); font-weight: 700; }
 .standings tr.cut td { border-bottom: 3px solid var(--ball); }
+
+/* Mock final: the reference page folds away above the question */
+.mock-ref { max-width: 1040px; margin-bottom: 18px; }
+.mock-ref summary { cursor: pointer; font-weight: 700; min-height: 24px; }
+.mock-ref .code-block, .lesson-page .mock-ref .code-block { max-height: 50vh; overflow: auto; font-size: 13px; }
